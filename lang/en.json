@@ -210,5 +210,9 @@
   "undone": "Removed",
   "welcomeHomeScreen": "To come back to your record, open this page again or scan the QR code again. Your entries will still be there.",
   "warnNoStorage": "This phone cannot save the record. You may be in a private tab. Open the link in a normal tab.",
-  "warnInApp": "You have opened this inside another app. Open it in Safari or Chrome instead, or the record may be lost."
+  "warnInApp": "You have opened this inside another app. Open it in Safari or Chrome instead, or the record may be lost.",
+  "settingsTextSize": "Text size",
+  "textStandard": "Standard",
+  "textLarge": "Large",
+  "textXl": "Extra large"
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (3 December 2026)
+
+- Wee and Vomit buttons darkened in light mode so white text meets WCAG AA contrast (4.5:1).
+- Text size setting (standard, large, extra large) in Settings. All text now scales from it.
+- Pop-up boxes are accessible: focus moves into the box and stays there, Escape closes it, focus returns to the button that opened it, and the page behind is hidden from screen readers.
+- Visible focus outline for keyboard and switch users.
+- Automated test suite added (tests/), run on every push by GitHub Actions.
+
 ## 0.6.1 (3 December 2026)
 
 - Welcome page no longer asks parents to add the app to the home screen. It now tells them to reopen the page or rescan the QR code to get back to their record.

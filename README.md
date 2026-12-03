@@ -42,9 +42,20 @@ Edit `lang/en.json` and `lang/cy.json`. Keep the keys (the text before the colon
 
 The Welsh is a draft and must be checked by a translator before use with families.
 
+## Tests
+
+`tests/test_app.py` checks what the app must do and must never do, including that it never calculates ml/kg or gives alerts, that English and Welsh have the same text, button contrast, and offline use. They run automatically on GitHub (the Actions tab) every time a change is pushed. To run them on a computer:
+
+    pip install pytest playwright
+    playwright install chromium
+    pytest tests
+
+Keep a copy of the results with each release for the clinical safety file.
+
 ## Releasing a new version
 
 1. Make the change.
 2. Update `version` in `config.js` and `CACHE_NAME` in `sw.js`.
 3. Add a line to `CHANGELOG.md`.
-4. Commit with a short message saying what changed.
+4. Check the tests pass.
+5. Commit with a short message saying what changed.

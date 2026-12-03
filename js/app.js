@@ -29,6 +29,7 @@
       version: 2,
       lang: CONFIG.defaultLanguage || "en",
       theme: "auto",
+      textSize: "standard",
       welcomed: false,   // has seen the information page
       baby: null,        // { birthWeight, born, feeding: "breast" | "mixed" | "bottle" }
       guide: null,       // { mode: "bottle" | "topup", ml, hours, notes, updatedAt }
@@ -109,6 +110,12 @@
     document.documentElement.classList.toggle("dark", dark);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", dark ? "#15191e" : "#ffffff");
+  }
+
+  function applyTextSize() {
+    var root = document.documentElement;
+    root.classList.toggle("text-large", state.textSize === "large");
+    root.classList.toggle("text-xl", state.textSize === "xl");
   }
 
   // ---------- Helpers ----------
@@ -220,17 +227,56 @@
     toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
   }
 
+  // Pop-up boxes. Focus moves into the box, stays there while it is open (Tab and Shift+Tab cycle),
+  // Escape closes it, and focus returns to the button that opened it. The page behind is hidden
+  // from screen readers while the box is open.
+  var modalOpener = null;
+
+  function focusables(el) {
+    return Array.prototype.filter.call(
+      el.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+      function (n) { return !n.disabled && n.offsetParent !== null; });
+  }
+
   function modal(html, onReady) {
     var el = document.getElementById("modal");
-    el.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + "</div>";
+    modalOpener = document.activeElement;
+    el.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">' + html + "</div>";
+    var h = el.querySelector("h2");
+    if (h) h.id = "modal-title";
     el.hidden = false;
+    ["view", "topbar", "tabbar"].forEach(function (id) {
+      var n = id === "view" ? document.getElementById("view") : document.querySelector("." + id);
+      if (n) n.setAttribute("aria-hidden", "true");
+    });
     el.onclick = function (ev) { if (ev.target === el) closeModal(); };
+    el.onkeydown = function (ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); closeModal(); return; }
+      if (ev.key !== "Tab") return;
+      var f = focusables(el);
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    };
     if (onReady) onReady(el);
+    if (!el.contains(document.activeElement)) {
+      // Put focus on the first choice rather than the time box, so the keyboard does not pop up
+      var target = el.querySelector(".size, .choice, input[type=password], .btn") || focusables(el)[0];
+      if (target) target.focus();
+    }
   }
   function closeModal() {
     var el = document.getElementById("modal");
     el.hidden = true;
     el.innerHTML = "";
+    el.onkeydown = null;
+    ["view", "topbar", "tabbar"].forEach(function (id) {
+      var n = id === "view" ? document.getElementById("view") : document.querySelector("." + id);
+      if (n) n.removeAttribute("aria-hidden");
+    });
+    if (modalOpener && document.body.contains(modalOpener)) modalOpener.focus();
+    modalOpener = null;
   }
   function confirmBox(title, text, yesLabel, onYes) {
     modal("<h2>" + esc(title) + "</h2><p>" + esc(text) + "</p>" +
@@ -952,7 +998,13 @@
         { value: "auto", label: t("themeAuto") },
         { value: "dark", label: t("themeDark") },
         { value: "light", label: t("themeLight") }
-      ], state.theme) + "</div>" +
+      ], state.theme) +
+      '<span class="label">' + esc(t("settingsTextSize")) + "</span>" +
+      choiceGroup("textSize", [
+        { value: "standard", label: t("textStandard") },
+        { value: "large", label: t("textLarge") },
+        { value: "xl", label: t("textXl") }
+      ], state.textSize || "standard") + "</div>" +
       '<div class="card"><h3>' + esc(t("babyTitle")) + "</h3>" +
       (b ? '<p class="muted">' + esc(b.birthWeight + " g, " + whenText(new Date(b.born)) + ", " + feedingText(b.feeding)) + "</p>" : "") +
       '<a class="btn secondary" href="#baby">' + esc(t("babyChange")) + "</a></div>" +
@@ -967,13 +1019,15 @@
     wireChoices(main, function (name, val) {
       if (name === "lang") setLang(val);
       if (name === "theme") { state.theme = val; save(); applyTheme(); }
+      if (name === "textSize") { state.textSize = val; save(); applyTextSize(); }
     });
     document.getElementById("clear-all").onclick = function () {
       confirmBox(t("clearConfirmTitle"), t("clearConfirm"), t("clearYes"), function () {
-        var lang = state.lang, theme = state.theme;
+        var lang = state.lang, theme = state.theme, size = state.textSize;
         state = emptyState();
         state.lang = lang;
         state.theme = theme;
+        state.textSize = size;
         save();
         toast(t("cleared"));
         location.hash = "#welcome";
@@ -1052,6 +1106,7 @@
 
   function start() {
     checkStorage();
+    applyTextSize();
     applyTheme();
     setInterval(applyTheme, 60 * 1000);
     document.getElementById("lang-toggle").onclick = function () { setLang(state.lang === "en" ? "cy" : "en"); };
