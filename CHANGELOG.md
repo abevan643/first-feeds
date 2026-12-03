@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (3 December 2026)
+
+- Vomit button (small posset or large vomit), shown in the log and review.
+- Poo colour: black or dark green, green or brown, yellow, or not sure. Last poo colour shown in the review.
+- "Logged by" (mum, partner or staff) on every entry, remembering the last choice.
+- Time since the last feed on the home screen, shown as a plain fact.
+- Undo button on the "Saved" message for new entries.
+- Protecting the record: asks the browser to keep the app's data, warns if the phone cannot save (private tab) or if the app was opened inside another app such as WhatsApp or Facebook, and asks parents to open it from the home screen.
+
 ## 0.5.0 (3 December 2026)
 
 - Help page ("When to call your midwife") removed.

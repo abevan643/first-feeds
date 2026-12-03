@@ -150,6 +150,9 @@
   function sizeText(s) {
     return { small: t("weeSmall"), medium: t("weeMedium"), large: t("weeLarge") }[s] || "";
   }
+  function pooText(c) {
+    return { meconium: t("pooMeconium"), changing: t("pooChanging"), yellow: t("pooYellow"), unsure: t("pooUnsure") }[c] || "";
+  }
   function feedingText(f) {
     return { breast: t("feedingBreast"), mixed: t("feedingMixed"), bottle: t("feedingBottle") }[f] || "";
   }
@@ -201,7 +204,8 @@
     }
     if (e.type === "expressed") return t("entryExpressed", { ml: e.ml });
     if (e.type === "wee") return t("entryWee", { size: sizeText(e.size) });
-    if (e.type === "poo") return t("entryPoo");
+    if (e.type === "poo") return e.colour ? t("entryPooColour", { colour: pooText(e.colour) }) : t("entryPoo");
+    if (e.type === "vomit") return t("entryVomit", { size: e.size === "large" ? t("vomitLarge") : t("vomitSmall") });
     return "";
   }
 
@@ -306,6 +310,7 @@
       '<div class="card"><p style="margin:0">' + esc(t("welcomeWhat")) + "</p></div>" +
       '<div class="warn"><strong>' + esc(t("disclaimerTitle")) + "</strong><br>" + esc(t("disclaimerText")) + "</div>" +
       '<div class="card"><p style="margin:0">' + esc(t("welcomeData")) + "</p></div>" +
+      '<div class="card"><p style="margin:0"><strong>' + esc(t("welcomeHomeScreen")) + "</strong></p></div>" +
       (state.lang === "cy" ? '<p class="muted">' + esc(t("cyDraftNote")) + "</p>" : "") +
       '<button type="button" class="btn" id="welcome-start">' + esc(state.welcomed ? t("back") : t("welcomeStart")) + "</button>";
   }
@@ -509,7 +514,7 @@
         '</p><a class="btn" href="#add/breast">' + esc(t("timerOpen")) + "</a></div>";
     }
 
-    html += '<h3 class="section">' + esc(t("homeFeeds")) + '</h3><div class="big-grid">';
+    html += '<h3 class="section">' + esc(t("homeFeeds")) + "</h3>" + lastFeedLine() + '<div class="big-grid">';
     if (feeding !== "bottle") {
       html += '<a class="big breast" href="#add/breast"><span class="ico" aria-hidden="true">♡</span>' + esc(t("btnBreast")) + "</a>";
     }
@@ -520,9 +525,10 @@
     }
     html += "</div>";
 
-    html += '<h3 class="section">' + esc(t("homeOutput")) + '</h3><div class="big-grid">' +
+    html += '<h3 class="section">' + esc(t("homeOutput")) + '</h3><div class="big-grid three">' +
       '<button type="button" class="big wee" id="btn-wee"><span class="ico"><svg class="wee-drop" viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M12 2C12 2 5 10.5 5 15a7 7 0 0 0 14 0c0-4.5-7-13-7-13z" fill="#ffe14d" stroke="#5c4a00" stroke-width="1.5"/></svg></span>' + esc(t("btnWee")) + "</button>" +
-      '<button type="button" class="big poo" id="btn-poo"><span class="ico" aria-hidden="true">💩</span>' + esc(t("btnPoo")) + "</button></div>";
+      '<button type="button" class="big poo" id="btn-poo"><span class="ico" aria-hidden="true">💩</span>' + esc(t("btnPoo")) + "</button>" +
+      '<button type="button" class="big vomit" id="btn-vomit"><span class="ico" aria-hidden="true">🤮</span>' + esc(t("btnVomit")) + "</button></div>";
 
     if (feeding !== "bottle") {
       html += '<a class="btn secondary" style="margin-top:0" href="#add/expressed">' + esc(t("btnExpressed")) + "</a>";
@@ -532,6 +538,18 @@
     html += '<a class="btn" href="#review">' + esc(t("btnReview")) + "</a>";
     return html;
   }
+
+  // Time since the last feed (breastfeed, top-up or bottle). Shown as a plain fact, never as a warning.
+  function lastFeedLine() {
+    var last = sortedEntries().filter(function (e) { return e.type === "breast" || e.type === "bottle"; })[0];
+    if (!last) return "";
+    var d = new Date(last.time);
+    var mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+    var ago = mins < 60 ? t("agoMin", { m: mins }) : t("agoHourMin", { h: Math.floor(mins / 60), m: mins % 60 });
+    return '<p class="last-feed" id="last-feed">' + esc(t("lastFeed", { ago: ago, time: hhmm(d) })) + "</p>";
+  }
+
+  function byText(b) { return { mum: t("byMum"), partner: t("byPartner"), staff: t("byStaff") }[b] || ""; }
 
   function logList(entries) {
     if (!entries.length) return '<p class="muted">' + esc(t("logEmpty")) + "</p>";
@@ -545,60 +563,97 @@
       }
       html += '<li class="' + e.type + '"><span class="entry-time">' + hhmm(d) + "</span>" +
         '<span class="entry-text">' + esc(entryText(e)) +
-        (e.note ? '<span class="entry-note">' + esc(e.note) + "</span>" : "") + "</span>" +
+        (e.note ? '<span class="entry-note">' + esc(e.note) + "</span>" : "") +
+        (e.by ? '<span class="entry-note">' + esc(t("loggedBy", { who: byText(e.by) })) + "</span>" : "") + "</span>" +
         '<button type="button" class="entry-edit" data-edit="' + esc(e.id) + '">' + esc(t("edit")) + "</button></li>";
     });
     return html + "</ul>";
   }
 
   function wireHome() {
+    clearInterval(timerTick);
+    timerTick = setInterval(function () {
+      var el = document.getElementById("last-feed");
+      if (!el) { clearInterval(timerTick); return; }
+      var fresh = document.createElement("div");
+      fresh.innerHTML = lastFeedLine();
+      if (fresh.firstChild) el.textContent = fresh.firstChild.textContent;
+    }, 60000);
     var ge = document.getElementById("guide-edit");
     if (ge) ge.onclick = function () { askWardCode(function () { location.hash = "#guide"; }); };
-    document.getElementById("btn-wee").onclick = quickWee;
-    document.getElementById("btn-poo").onclick = quickPoo;
+    document.getElementById("btn-wee").onclick = function () { quickLog("wee"); };
+    document.getElementById("btn-poo").onclick = function () { quickLog("poo"); };
+    document.getElementById("btn-vomit").onclick = function () { quickLog("vomit"); };
     document.querySelectorAll("[data-edit]").forEach(function (b) {
       b.onclick = function () { location.hash = "#edit/" + b.getAttribute("data-edit"); };
     });
   }
 
-  // Wee: one tap on the size saves it, with the time set to now unless changed
-  function quickWee() {
-    modal("<h2>" + esc(t("addWeeTitle")) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
-      '<span class="label">' + esc(t("fieldWeeSize")) + '</span><div class="size-grid">' +
-      '<button type="button" class="size" data-size="small"><span class="dot s"></span>' + esc(t("weeSmall")) + "</button>" +
-      '<button type="button" class="size" data-size="medium"><span class="dot m"></span>' + esc(t("weeMedium")) + "</button>" +
-      '<button type="button" class="size" data-size="large"><span class="dot l"></span>' + esc(t("weeLarge")) + "</button></div>" +
+  // ---------- Quick logging: wee, poo and vomit ----------
+  // One tap on an option saves the entry, with the time set to now unless changed.
+
+  var QUICK = {
+    wee: { title: "addWeeTitle", label: "fieldWeeSize", field: "size",
+      options: [["small", "weeSmall", "dot s"], ["medium", "weeMedium", "dot m"], ["large", "weeLarge", "dot l"]] },
+    poo: { title: "addPooTitle", label: "fieldPooColour", field: "colour",
+      options: [["meconium", "pooMeconium", "swatch meconium"], ["changing", "pooChanging", "swatch changing"],
+        ["yellow", "pooYellow", "swatch yellow"], ["unsure", "pooUnsure", "swatch unsure"]] },
+    vomit: { title: "addVomitTitle", label: "fieldVomitSize", field: "size",
+      options: [["small", "vomitSmall", "dot s vomit"], ["large", "vomitLarge", "dot l vomit"]] }
+  };
+
+  function byChoices(selected) {
+    return '<span class="label">' + esc(t("fieldBy")) + "</span>" +
+      choiceGroup("by", [
+        { value: "mum", label: t("byMum") },
+        { value: "partner", label: t("byPartner") },
+        { value: "staff", label: t("byStaff") }
+      ], selected || state.lastBy || "mum");
+  }
+
+  function quickLog(type) {
+    var q = QUICK[type];
+    formState = {};
+    modal("<h2>" + esc(t(q.title)) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
+      byChoices() +
+      '<span class="label">' + esc(t(q.label)) + '</span><div class="size-grid n' + q.options.length + '">' +
+      q.options.map(function (o) {
+        return '<button type="button" class="size" data-val="' + o[0] + '"><span class="' + o[2] + '"></span>' + esc(t(o[1])) + "</button>";
+      }).join("") + "</div>" +
       '<button type="button" class="btn secondary" id="q-cancel">' + esc(t("cancel")) + "</button>",
       function (el) {
+        wireChoices(el);
         el.querySelector("#q-cancel").onclick = closeModal;
-        el.querySelectorAll("[data-size]").forEach(function (b) {
+        el.querySelectorAll("[data-val]").forEach(function (b) {
           b.onclick = function () {
             var when = fromLocalInput(el.querySelector("#q-time").value) || new Date();
-            state.entries.push({ id: uid(), type: "wee", size: b.getAttribute("data-size"), time: when.toISOString() });
+            var entry = { id: uid(), type: type, time: when.toISOString(), by: formState.by };
+            entry[q.field] = b.getAttribute("data-val");
+            state.entries.push(entry);
+            state.lastBy = formState.by;
             save();
             closeModal();
-            toast(t("saved"));
             render();
+            savedWithUndo([entry.id]);
           };
         });
       });
   }
 
-  function quickPoo() {
-    modal("<h2>" + esc(t("addPooTitle")) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
-      '<div class="row"><button type="button" class="btn secondary" id="q-cancel">' + esc(t("cancel")) + "</button>" +
-      '<button type="button" class="btn" id="q-save">' + esc(t("save")) + "</button></div>",
-      function (el) {
-        el.querySelector("#q-cancel").onclick = closeModal;
-        el.querySelector("#q-save").onclick = function () {
-          var when = fromLocalInput(el.querySelector("#q-time").value) || new Date();
-          state.entries.push({ id: uid(), type: "poo", time: when.toISOString() });
-          save();
-          closeModal();
-          toast(t("saved"));
-          render();
-        };
-      });
+  // "Saved" message with an Undo button that removes the entries just added
+  function savedWithUndo(ids) {
+    var el = document.getElementById("toast");
+    el.innerHTML = esc(t("saved")) + ' <button type="button" class="undo-btn" id="undo-btn">' + esc(t("undo")) + "</button>";
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 6000);
+    document.getElementById("undo-btn").onclick = function () {
+      state.entries = state.entries.filter(function (x) { return ids.indexOf(x.id) === -1; });
+      save();
+      el.hidden = true;
+      render();
+      toast(t("undone"));
+    };
   }
 
   // ---------- Entry forms (add and edit) ----------
@@ -663,7 +718,21 @@
         ], e.size || "medium") + timeField("f-time", time);
     }
 
-    if (type === "poo") html += timeField("f-time", time);
+    if (type === "poo") {
+      html += '<span class="label" style="margin-top:0">' + esc(t("fieldPooColour")) + "</span>" +
+        choiceGroup("colour", [
+          { value: "meconium", label: t("pooMeconium") },
+          { value: "changing", label: t("pooChanging") },
+          { value: "yellow", label: t("pooYellow") },
+          { value: "unsure", label: t("pooUnsure") }
+        ], e.colour || "unsure") + timeField("f-time", time);
+    }
+    if (type === "vomit") {
+      html += '<span class="label" style="margin-top:0">' + esc(t("fieldVomitSize")) + "</span>" +
+        choiceGroup("vsize", [{ value: "small", label: t("vomitSmall") }, { value: "large", label: t("vomitLarge") }],
+          e.size || "small") + timeField("f-time", time);
+    }
+    html += byChoices(e.by);
 
     html += '<label for="f-note">' + esc(t("fieldNote")) + "</label>" +
       '<input type="text" id="f-note" maxlength="140" value="' + esc(e.note || "") + '">' +
@@ -765,12 +834,18 @@
         }
       }
       if (type === "wee") entry.size = formState.size;
+      if (type === "poo") entry.colour = formState.colour;
+      if (type === "vomit") entry.size = formState.vsize;
+      entry.by = formState.by;
+      state.lastBy = formState.by;
+      if (extra) extra.by = formState.by;
 
       if (!existing) state.entries.push(entry);
       if (extra) state.entries.push(extra);
       save();
-      toast(t("saved"));
       location.hash = "#home";
+      if (existing) toast(t("saved"));
+      else setTimeout(function () { savedWithUndo(extra ? [entry.id, extra.id] : [entry.id]); }, 50);
     };
 
     var del = document.getElementById("f-delete");
@@ -799,7 +874,7 @@
     var all = sortedEntries();
     var recent = all.filter(function (e) { return inLast24(e, now); });
     var r = { bCount: 0, bMin: 0, fMl: 0, eMl: 0, xMl: 0, wee: 0, small: 0, medium: 0, large: 0, poo: 0,
-      lastWee: null, lastPoo: null, ngCount: 0, ngMl: 0, lastNg: null, anyNg: false };
+      lastWee: null, lastPoo: null, lastPooColour: null, vomit: 0, vomitLarge: 0, ngCount: 0, ngMl: 0, lastNg: null, anyNg: false };
     recent.forEach(function (e) {
       if (e.type === "breast") { r.bCount++; r.bMin += e.minutes || 0; }
       if (e.type === "bottle" && e.milk === "formula") r.fMl += e.ml || 0;
@@ -808,10 +883,11 @@
       if (e.type === "expressed") r.xMl += e.ml || 0;
       if (e.type === "wee") { r.wee++; r[e.size]++; }
       if (e.type === "poo") r.poo++;
+      if (e.type === "vomit") { r.vomit++; if (e.size === "large") r.vomitLarge++; }
     });
     all.forEach(function (e) {
       if (e.type === "wee" && !r.lastWee) r.lastWee = new Date(e.time);
-      if (e.type === "poo" && !r.lastPoo) r.lastPoo = new Date(e.time);
+      if (e.type === "poo" && !r.lastPoo) { r.lastPoo = new Date(e.time); r.lastPooColour = e.colour || null; }
       if (e.type === "bottle" && e.method === "ng") { r.anyNg = true; if (!r.lastNg) r.lastNg = new Date(e.time); }
     });
 
@@ -848,7 +924,9 @@
       tile(t("reviewWees"), String(r.wee), t("weeSmallShort") + " " + r.small + " · " + t("weeMediumShort") + " " + r.medium + " · " + t("weeLargeShort") + " " + r.large) +
       tile(t("reviewPoos"), String(r.poo), "") +
       tile(t("reviewLastWee"), r.lastWee ? hhmm(r.lastWee) : "–", r.lastWee ? dayLabel(r.lastWee) : t("none")) +
-      tile(t("reviewLastPoo"), r.lastPoo ? hhmm(r.lastPoo) : "–", r.lastPoo ? dayLabel(r.lastPoo) : t("none")) +
+      tile(t("reviewLastPoo"), r.lastPoo ? hhmm(r.lastPoo) : "–",
+        r.lastPoo ? dayLabel(r.lastPoo) + (r.lastPooColour ? ", " + pooText(r.lastPooColour) : "") : t("none"), true) +
+      tile(t("reviewVomits"), String(r.vomit), t("vomitLargeCount", { n: r.vomitLarge }), true) +
       "</div>";
 
     if (feeding !== "bottle" && r.xMl) html += '<p class="muted">' + esc(t("reviewExpressed")) + ": " + r.xMl + " ml</p>";
@@ -938,7 +1016,7 @@
     else if (route === "settings") { html = viewSettings(); after = wireSettings; }
     else { html = viewHome(); after = wireHome; nav = "home"; }
 
-    main.innerHTML = html;
+    main.innerHTML = storageBanner() + html;
     if (after) after();
     document.querySelector(".tabbar").hidden = setup;
     document.querySelectorAll(".tabbar a").forEach(function (a) {
@@ -951,7 +1029,29 @@
 
   // ---------- Start ----------
 
+  // ---------- Protecting the record ----------
+
+  var storageOk = true;
+  var inAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok|Messenger|GSA\//i.test(navigator.userAgent || "");
+
+  function checkStorage() {
+    try {
+      var k = "feedingLog.test";
+      localStorage.setItem(k, "1");
+      localStorage.removeItem(k);
+    } catch (e) { storageOk = false; }
+    // Ask the browser not to clear this app's data when the phone is short of space
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  }
+
+  function storageBanner() {
+    if (!storageOk) return '<div class="warn danger-warn">' + esc(t("warnNoStorage")) + "</div>";
+    if (inAppBrowser) return '<div class="warn danger-warn">' + esc(t("warnInApp")) + "</div>";
+    return "";
+  }
+
   function start() {
+    checkStorage();
     applyTheme();
     setInterval(applyTheme, 60 * 1000);
     document.getElementById("lang-toggle").onclick = function () { setLang(state.lang === "en" ? "cy" : "en"); };

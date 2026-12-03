@@ -342,3 +342,27 @@ h3.section { margin: 18px 0 8px; font-size: 16px; color: var(--muted); text-tran
 .tile-value { font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
 .tile-sub { font-size: 16px; color: var(--muted); }
 .wee-drop { display: block; margin: 0 auto; }
+
+/* Version 0.6 additions */
+.big-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+.big-grid.three .big { font-size: 17px; min-height: 96px; }
+.big.vomit { background: #5f8f86; }
+html.dark .big.vomit { background: #7fa89f; }
+ul.entries li.vomit { border-left-color: #5f8f86; }
+.size-grid.n2 { grid-template-columns: 1fr 1fr; }
+.size-grid.n4 { grid-template-columns: 1fr 1fr; }
+.size { font-size: 16px; text-align: center; }
+.swatch { display: block; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); }
+.swatch.meconium { background: #1f2a1c; }
+.swatch.changing { background: #6b6a2a; }
+.swatch.yellow { background: #e8b923; }
+.swatch.unsure { background: repeating-linear-gradient(45deg, var(--line), var(--line) 5px, transparent 5px, transparent 10px); }
+.dot.vomit { background: #5f8f86; }
+.last-feed { font-size: 17px; margin: 0 0 10px; }
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast[hidden] { display: none; }
+.undo-btn {
+  font: inherit; font-size: 16px; font-weight: 700; min-height: 40px; padding: 4px 14px;
+  border-radius: 999px; border: 2px solid var(--bg); background: transparent; color: var(--bg);
+}
+.danger-warn { border: 2px solid var(--danger); font-weight: 600; }
