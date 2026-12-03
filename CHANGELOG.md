@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (3 December 2026)
+
+- Help page ("When to call your midwife") removed.
+- Yellow drop icon for wees and poo emoji for poos.
+- Removed "Your midwife can help with this" and the footnote on the review screen.
+
 ## 0.4.0 (3 December 2026)
 
 - Review screen redesigned in large print for staff to read at the bedside: large numbers for breastfeeds, milk given, NG feeds, wees, poos and times of the last wee, poo and NG feed.

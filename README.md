@@ -14,7 +14,6 @@ Prototype for testing with made-up data. Not for use with families until clinica
 - Logging: breastfeed (timer or minutes, side, and whether a top-up was given), bottle feed or top-up (formula or EBM, ml), expressed milk, wee (small, medium or large) and poo. Entries can be back-dated, changed or deleted.
 - A log of every event on the home screen.
 - Review of the last 24 hours, including NG feeds and the time of the last NG feed: breastfeeds and time on the breast, ml of formula and EBM, wees by size, poos, time of last wee and poo, baby details and the guide. Warns if logging started less than 24 hours ago.
-- "When to call your midwife" page (placeholder until local wording is agreed).
 - Dark screen at night (20:00 to 08:00) by default. Works offline once opened.
 
 ## What it does not do

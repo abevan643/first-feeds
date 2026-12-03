@@ -341,3 +341,4 @@ h3.section { margin: 18px 0 8px; font-size: 16px; color: var(--muted); text-tran
 .tile-label { font-size: 15px; color: var(--muted); font-weight: 600; }
 .tile-value { font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
 .tile-sub { font-size: 16px; color: var(--muted); }
+.wee-drop { display: block; margin: 0 auto; }

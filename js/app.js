@@ -327,7 +327,7 @@
 
   function viewBaby() {
     var b = state.baby || {};
-    return "<h2>" + esc(t("babyTitle")) + '</h2><p class="muted">' + esc(t("babyIntro")) + "</p>" +
+    return "<h2>" + esc(t("babyTitle")) + "</h2>" +
       '<form id="baby-form" class="card">' +
       '<label for="b-weight">' + esc(t("fieldBirthWeight")) + "</label>" +
       '<input type="number" id="b-weight" inputmode="numeric" min="0" step="1" placeholder="3400" value="' + esc(b.birthWeight || "") + '">' +
@@ -521,8 +521,8 @@
     html += "</div>";
 
     html += '<h3 class="section">' + esc(t("homeOutput")) + '</h3><div class="big-grid">' +
-      '<button type="button" class="big wee" id="btn-wee"><span class="ico" aria-hidden="true">💧</span>' + esc(t("btnWee")) + "</button>" +
-      '<button type="button" class="big poo" id="btn-poo"><span class="ico" aria-hidden="true">●</span>' + esc(t("btnPoo")) + "</button></div>";
+      '<button type="button" class="big wee" id="btn-wee"><span class="ico"><svg class="wee-drop" viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="M12 2C12 2 5 10.5 5 15a7 7 0 0 0 14 0c0-4.5-7-13-7-13z" fill="#ffe14d" stroke="#5c4a00" stroke-width="1.5"/></svg></span>' + esc(t("btnWee")) + "</button>" +
+      '<button type="button" class="big poo" id="btn-poo"><span class="ico" aria-hidden="true">💩</span>' + esc(t("btnPoo")) + "</button></div>";
 
     if (feeding !== "bottle") {
       html += '<a class="btn secondary" style="margin-top:0" href="#add/expressed">' + esc(t("btnExpressed")) + "</a>";
@@ -858,17 +858,11 @@
         guideDetails(state.guide) + "</div>";
     }
 
-    html += '<p class="muted">' + esc(t("reviewNote")) + "</p></div>";
+    html += "</div>";
     return html;
   }
 
   // ---------- Help and settings ----------
-
-  function viewHelp() {
-    return "<h2>" + esc(t("helpTitle")) + "</h2>" +
-      '<div class="warn">' + esc(t("helpPlaceholder")) + "</div>" +
-      '<div class="card"><p>' + esc(t("helpCallBell")) + '</p><p style="margin:0">' + esc(t("helpEmergency")) + "</p></div>";
-  }
 
   function viewSettings() {
     var b = state.baby;
@@ -941,7 +935,6 @@
       nav = "home";
     } else if (route === "guide") { html = viewGuideEdit(); after = wireGuideEdit; nav = "home"; }
     else if (route === "review") { html = viewReview(); }
-    else if (route === "help") { html = viewHelp(); }
     else if (route === "settings") { html = viewSettings(); after = wireSettings; }
     else { html = viewHome(); after = wireHome; nav = "home"; }
 
