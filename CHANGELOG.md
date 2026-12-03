@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (3 December 2026)
+
+- Welcome page no longer asks parents to add the app to the home screen. It now tells them to reopen the page or rescan the QR code to get back to their record.
+
 ## 0.6.0 (3 December 2026)
 
 - Vomit button (small posset or large vomit), shown in the log and review.

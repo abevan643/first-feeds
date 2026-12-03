@@ -1,6 +1,6 @@
 // Service worker: keeps a copy of the app on the phone so it opens without signal.
 // Change CACHE_NAME every time you release a new version so phones pick up the changes.
-var CACHE_NAME = "feeding-log-v0.6.0";
+var CACHE_NAME = "feeding-log-v0.6.1";
 var FILES = [
   "./",
   "index.html",
