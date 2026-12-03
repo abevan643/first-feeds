@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.4.0 (3 December 2026)
+
+- Review screen redesigned in large print for staff to read at the bedside: large numbers for breastfeeds, milk given, NG feeds, wees, poos and times of the last wee, poo and NG feed.
+- Parent-facing text shortened throughout, including the welcome page.
+
+## 0.3.0 (3 December 2026)
+
+- Feeding guide now records the milk (EBM first then formula, formula, or EBM) and how it is given (cup, syringe, bottle, finger feeding or NG tube).
+- Next weigh date (date only) on the guide, suggested as the next of day 3, 5 or 7 with the day of birth as day 0. Staff can change it.
+- Parents record how each top-up or bottle feed was given, defaulting to the method in the guide.
+- Review shows NG feeds in the last 24 hours, ml given by NG and the time of the last NG feed.
+
+## 0.2.0 (3 December 2026)
+
+- Welcome page with information and disclaimer, shown on first use and from Settings.
+- Baby details: birth weight, date and time of birth, feeding method. Not used in calculations.
+- Staff feeding plan replaced by a simple feeding guide shown at the top of the home screen.
+- Wee logging by size (small, medium, large) and poo logging, replacing wet and dirty nappies.
+- Breastfeed screen can record a top-up given after the feed.
+- Event log moved to the home screen; new 24-hour review screen.
+
+## 0.1.0 (3 December 2026)
+
+First prototype for desk testing with made-up data.
+
+- Plan entry behind a ward code.
+- Logging of breastfeeds (with timer), top-ups, expressed milk and nappies, with back-dating, editing and deleting.
+- Log screen with the plan, last 24 hours of entries and totals of what was logged.
+- English and draft Cymraeg.
+- Automatic dark screen at night, offline use, clear all data.
+- "When to call your midwife" content is a placeholder.

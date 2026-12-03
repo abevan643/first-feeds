@@ -1,0 +1,978 @@
+/*
+  Feeding log prototype, version 0.2.
+
+  Everything is stored on the phone in localStorage. Nothing is sent to a server.
+
+  This app is a record-keeping tool. It must never calculate or recommend feed
+  volumes, interpret weights or give clinical alerts. Birth weight is recorded and
+  shown to staff, but is not used in any calculation. The feeding guide is typed in
+  by staff and only displayed.
+*/
+(function () {
+  "use strict";
+
+  var CONFIG = window.APP_CONFIG || {};
+  var STORAGE_KEY = "feedingLog.v2";
+  var LANGS = ["en", "cy"];
+  var DAY_MS = 24 * 3600 * 1000;
+
+  var strings = {};
+  var state = load();
+  var timerTick = null;
+  var formState = {};
+  var staffUnlocked = false;
+
+  // ---------- Storage ----------
+
+  function emptyState() {
+    return {
+      version: 2,
+      lang: CONFIG.defaultLanguage || "en",
+      theme: "auto",
+      welcomed: false,   // has seen the information page
+      baby: null,        // { birthWeight, born, feeding: "breast" | "mixed" | "bottle" }
+      guide: null,       // { mode: "bottle" | "topup", ml, hours, notes, updatedAt }
+      entries: [],
+      timer: null
+    };
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return emptyState();
+      var parsed = JSON.parse(raw);
+      var base = emptyState();
+      for (var k in base) if (!(k in parsed)) parsed[k] = base[k];
+      return parsed;
+    } catch (e) {
+      return emptyState();
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast(t("saveFailed"));
+    }
+  }
+
+  // ---------- Language ----------
+
+  function t(key, vars) {
+    var s = strings[state.lang] && strings[state.lang][key];
+    if (s === undefined || s === "") s = strings.en && strings.en[key];
+    if (s === undefined) s = key;
+    if (vars && typeof s === "string") {
+      Object.keys(vars).forEach(function (v) { s = s.split("{" + v + "}").join(vars[v]); });
+    }
+    return s;
+  }
+
+  function loadLanguages() {
+    return Promise.all(LANGS.map(function (code) {
+      return fetch("lang/" + code + ".json")
+        .then(function (r) { return r.json(); })
+        .then(function (json) { strings[code] = json; });
+    }));
+  }
+
+  function applyStaticText() {
+    document.documentElement.lang = state.lang;
+    document.title = t("appName");
+    document.getElementById("app-title").textContent = t("appName");
+    var toggle = document.getElementById("lang-toggle");
+    toggle.textContent = t("switchLang");
+    toggle.setAttribute("aria-label", t("switchLangLabel"));
+    toggle.setAttribute("lang", state.lang === "en" ? "cy" : "en");
+    document.querySelectorAll("[data-t]").forEach(function (el) {
+      el.textContent = t(el.getAttribute("data-t"));
+    });
+  }
+
+  function setLang(code) {
+    if (LANGS.indexOf(code) === -1) return;
+    state.lang = code;
+    save();
+    applyStaticText();
+    render();
+  }
+
+  // ---------- Theme ----------
+
+  function applyTheme() {
+    var dark;
+    if (state.theme === "dark") dark = true;
+    else if (state.theme === "light") dark = false;
+    else { var h = new Date().getHours(); dark = h >= 20 || h < 8; }
+    document.documentElement.classList.toggle("dark", dark);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#15191e" : "#ffffff");
+  }
+
+  // ---------- Helpers ----------
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function hhmm(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function toLocalInput(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+      "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function fromLocalInput(s) { var d = new Date(s); return isNaN(d.getTime()) ? null : d; }
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+  function dayLabel(d) {
+    var now = new Date(), y = new Date(now);
+    y.setDate(now.getDate() - 1);
+    if (sameDay(d, now)) return t("today");
+    if (sameDay(d, y)) return t("yesterday");
+    return t("days")[d.getDay()] + " " + d.getDate() + " " + t("months")[d.getMonth()];
+  }
+  function whenText(d) { return dayLabel(d) + " " + hhmm(d); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function num(v) { var n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? null : n; }
+  function sortedEntries() {
+    return state.entries.slice().sort(function (a, b) { return new Date(b.time) - new Date(a.time); });
+  }
+  function inLast24(e, now) { var age = now - new Date(e.time).getTime(); return age >= 0 && age <= DAY_MS; }
+
+  function milkText(m) { return m === "ebm" ? t("milkEbmShort") : t("milkFormulaShort"); }
+  function sideText(s) {
+    return { left: t("sideLeft"), right: t("sideRight"), both: t("sideBoth") }[s] || "";
+  }
+  function sizeText(s) {
+    return { small: t("weeSmall"), medium: t("weeMedium"), large: t("weeLarge") }[s] || "";
+  }
+  function feedingText(f) {
+    return { breast: t("feedingBreast"), mixed: t("feedingMixed"), bottle: t("feedingBottle") }[f] || "";
+  }
+  var METHODS = ["cup", "syringe", "bottle", "finger", "ng"];
+  function methodText(m) {
+    return { cup: t("methodCup"), syringe: t("methodSyringe"), bottle: t("methodBottle"),
+      finger: t("methodFinger"), ng: t("methodNg") }[m] || "";
+  }
+  function methodOptions() { return METHODS.map(function (m) { return { value: m, label: methodText(m) }; }); }
+  function guideMilkText(m) {
+    return { ebmThenFormula: t("milkEbmThenFormula"), formula: t("milkFormulaShort"), ebm: t("milkEbmShort") }[m] || "";
+  }
+
+  // Dates without a time, stored as "YYYY-MM-DD"
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function fromDateKey(s) { var p = String(s).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function dateLabel(d) { return t("days")[d.getDay()] + " " + d.getDate() + " " + t("months")[d.getMonth()]; }
+
+  // Day of life, counting the day of birth as day 0
+  function dayOfLife(d) {
+    if (!state.baby) return null;
+    var born = new Date(state.baby.born);
+    var b0 = new Date(born.getFullYear(), born.getMonth(), born.getDate());
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((d0 - b0) / DAY_MS);
+  }
+
+  // Suggests the next routine weigh day (day 3, 5 or 7) that is today or later. Staff can change it.
+  function nextWeighDate() {
+    if (!state.baby) return "";
+    var born = new Date(state.baby.born);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var days = [3, 5, 7];
+    for (var i = 0; i < days.length; i++) {
+      var d = new Date(born.getFullYear(), born.getMonth(), born.getDate() + days[i]);
+      if (d >= today) return dateKey(d);
+    }
+    return "";
+  }
+
+  function entryText(e) {
+    if (e.type === "breast") {
+      return e.side ? t("entryBreastSide", { minutes: e.minutes, side: sideText(e.side) })
+                    : t("entryBreast", { minutes: e.minutes });
+    }
+    if (e.type === "bottle") {
+      var base = t(e.topup ? "entryTopup" : "entryBottle", { milk: milkText(e.milk), ml: e.ml });
+      return e.method ? base + ", " + methodText(e.method) : base;
+    }
+    if (e.type === "expressed") return t("entryExpressed", { ml: e.ml });
+    if (e.type === "wee") return t("entryWee", { size: sizeText(e.size) });
+    if (e.type === "poo") return t("entryPoo");
+    return "";
+  }
+
+  // ---------- Toast and modal ----------
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById("toast");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
+  }
+
+  function modal(html, onReady) {
+    var el = document.getElementById("modal");
+    el.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + "</div>";
+    el.hidden = false;
+    el.onclick = function (ev) { if (ev.target === el) closeModal(); };
+    if (onReady) onReady(el);
+  }
+  function closeModal() {
+    var el = document.getElementById("modal");
+    el.hidden = true;
+    el.innerHTML = "";
+  }
+  function confirmBox(title, text, yesLabel, onYes) {
+    modal("<h2>" + esc(title) + "</h2><p>" + esc(text) + "</p>" +
+      '<div class="row"><button class="btn secondary" data-act="no">' + esc(t("cancel")) + "</button>" +
+      '<button class="btn danger" data-act="yes">' + esc(yesLabel) + "</button></div>",
+      function (el) {
+        el.querySelector('[data-act="no"]').onclick = closeModal;
+        el.querySelector('[data-act="yes"]').onclick = function () { closeModal(); onYes(); };
+      });
+  }
+
+  // ---------- Form pieces ----------
+
+  function choiceGroup(name, options, selected, optional) {
+    formState[name] = selected;
+    return '<div class="choices" data-group="' + name + '"' + (optional ? " data-optional" : "") + ">" +
+      options.map(function (o) {
+        return '<button type="button" class="choice" data-value="' + esc(o.value) + '" aria-pressed="' +
+          (o.value === selected ? "true" : "false") + '">' + esc(o.label) + "</button>";
+      }).join("") + "</div>";
+  }
+
+  function wireChoices(root, onChange) {
+    root.querySelectorAll("[data-group]").forEach(function (group) {
+      var name = group.getAttribute("data-group");
+      group.querySelectorAll(".choice").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-value");
+          var already = btn.getAttribute("aria-pressed") === "true";
+          group.querySelectorAll(".choice").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+          if (already && group.hasAttribute("data-optional")) {
+            formState[name] = null;
+          } else {
+            btn.setAttribute("aria-pressed", "true");
+            formState[name] = val;
+          }
+          if (onChange) onChange(name, formState[name]);
+        });
+      });
+    });
+  }
+
+  function stepper(id, value, step) {
+    return '<div class="stepper">' +
+      '<button type="button" data-step="-' + step + '" data-for="' + id + '" aria-label="-' + step + '">−' + step + "</button>" +
+      '<input type="number" id="' + id + '" inputmode="decimal" min="0" step="1" value="' + esc(value == null ? "" : value) + '">' +
+      '<button type="button" data-step="' + step + '" data-for="' + id + '" aria-label="+' + step + '">+' + step + "</button></div>";
+  }
+
+  function wireSteppers(root) {
+    root.querySelectorAll("[data-step]").forEach(function (btn) {
+      btn.onclick = function () {
+        var input = document.getElementById(btn.getAttribute("data-for"));
+        input.value = Math.max(0, (num(input.value) || 0) + parseInt(btn.getAttribute("data-step"), 10));
+      };
+    });
+  }
+
+  function timeField(id, value) {
+    return '<label for="' + id + '">' + esc(t("fieldTime")) + "</label>" +
+      '<input type="datetime-local" id="' + id + '" value="' + esc(value) + '">';
+  }
+
+  function showError(id, msg) {
+    var err = document.getElementById(id);
+    err.textContent = msg;
+    err.hidden = false;
+  }
+
+  // ---------- Welcome page ----------
+
+  function viewWelcome() {
+    return "<h2>" + esc(t("welcomeTitle")) + "</h2>" +
+      '<div class="choices" style="margin-bottom:14px">' +
+      '<button type="button" class="choice" data-lang="en" aria-pressed="' + (state.lang === "en") + '">English</button>' +
+      '<button type="button" class="choice" data-lang="cy" aria-pressed="' + (state.lang === "cy") + '">Cymraeg</button></div>' +
+      '<div class="card"><p style="margin:0">' + esc(t("welcomeWhat")) + "</p></div>" +
+      '<div class="warn"><strong>' + esc(t("disclaimerTitle")) + "</strong><br>" + esc(t("disclaimerText")) + "</div>" +
+      '<div class="card"><p style="margin:0">' + esc(t("welcomeData")) + "</p></div>" +
+      (state.lang === "cy" ? '<p class="muted">' + esc(t("cyDraftNote")) + "</p>" : "") +
+      '<button type="button" class="btn" id="welcome-start">' + esc(state.welcomed ? t("back") : t("welcomeStart")) + "</button>";
+  }
+
+  function wireWelcome() {
+    document.querySelectorAll("[data-lang]").forEach(function (b) {
+      b.onclick = function () { setLang(b.getAttribute("data-lang")); };
+    });
+    document.getElementById("welcome-start").onclick = function () {
+      var first = !state.welcomed;
+      state.welcomed = true;
+      save();
+      location.hash = first ? "#baby" : "#settings";
+      if (first) render();
+    };
+  }
+
+  // ---------- Baby details ----------
+
+  function viewBaby() {
+    var b = state.baby || {};
+    return "<h2>" + esc(t("babyTitle")) + '</h2><p class="muted">' + esc(t("babyIntro")) + "</p>" +
+      '<form id="baby-form" class="card">' +
+      '<label for="b-weight">' + esc(t("fieldBirthWeight")) + "</label>" +
+      '<input type="number" id="b-weight" inputmode="numeric" min="0" step="1" placeholder="3400" value="' + esc(b.birthWeight || "") + '">' +
+      '<label for="b-born">' + esc(t("fieldBorn")) + "</label>" +
+      '<input type="datetime-local" id="b-born" value="' + esc(b.born ? toLocalInput(new Date(b.born)) : "") + '">' +
+      '<span class="label">' + esc(t("fieldFeeding")) + "</span>" +
+      choiceGroup("feeding", [
+        { value: "breast", label: t("feedingBreast") },
+        { value: "mixed", label: t("feedingMixed") },
+        { value: "bottle", label: t("feedingBottle") }
+      ], b.feeding || null) +
+      '<p class="error" id="b-error" hidden></p>' +
+      '<button type="submit" class="btn">' + esc(t("save")) + "</button>" +
+      (state.baby ? '<a class="btn secondary" href="#settings">' + esc(t("cancel")) + "</a>" : "") +
+      "</form>";
+  }
+
+  function wireBaby() {
+    var form = document.getElementById("baby-form");
+    wireChoices(form);
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var w = num(document.getElementById("b-weight").value);
+      var born = fromLocalInput(document.getElementById("b-born").value);
+      if (!w || w < 300 || w > 7000) return showError("b-error", t("needWeight"));
+      if (!born || born.getTime() > Date.now() + 5 * 60000) return showError("b-error", t("needBorn"));
+      if (!formState.feeding) return showError("b-error", t("needFeeding"));
+      state.baby = { birthWeight: Math.round(w), born: born.toISOString(), feeding: formState.feeding };
+      save();
+      toast(t("saved"));
+      location.hash = "#home";
+    };
+  }
+
+  // ---------- Feeding guide (set by staff, only displayed) ----------
+
+  function guideText(g) {
+    if (!g) return "";
+    return g.mode === "topup"
+      ? t("guideTopupText", { ml: g.ml, hours: g.hours })
+      : t("guideBottleText", { ml: g.ml, hours: g.hours });
+  }
+
+  function weighText(key) {
+    var d = fromDateKey(key);
+    var day = dayOfLife(d);
+    return day == null ? dateLabel(d) : t("weighValue", { date: dateLabel(d), day: day });
+  }
+
+  function guideDetails(g) {
+    var html = '<dl class="kv" style="margin-bottom:12px">';
+    if (g.milk) html += "<dt>" + esc(t("fieldGuideMilk")) + "</dt><dd>" + esc(guideMilkText(g.milk)) + "</dd>";
+    if (g.method) html += "<dt>" + esc(t("fieldGuideMethod")) + "</dt><dd>" + esc(methodText(g.method)) + "</dd>";
+    if (g.weighDate) html += "<dt>" + esc(t("nextWeigh")) + "</dt><dd>" + esc(weighText(g.weighDate)) + "</dd>";
+    return html + "</dl>";
+  }
+
+  function guideCard() {
+    var g = state.guide;
+    if (!g) {
+      return '<div class="card guide"><h3>' + esc(t("guideTitle")) + '</h3><p class="muted">' + esc(t("guideNone")) +
+        '</p><button type="button" class="link-btn" id="guide-edit">' + esc(t("guideEdit")) + "</button></div>";
+    }
+    return '<div class="card guide"><h3>' + esc(t("guideTitle")) + '</h3><p class="guide-main">' + esc(guideText(g)) + "</p>" +
+      guideDetails(g) +
+      (g.notes ? "<p>" + esc(g.notes) + "</p>" : "") +
+      '<p class="muted">' + esc(t("guideResponsive")) + "</p>" +
+      '<p class="muted" style="margin:0">' + esc(t("guideSetBy", { time: whenText(new Date(g.updatedAt)) })) + "</p>" +
+      '<button type="button" class="link-btn" id="guide-edit">' + esc(t("guideEdit")) + "</button></div>";
+  }
+
+  function askWardCode(then) {
+    if (staffUnlocked) { then(); return; }
+    modal("<h2>" + esc(t("codeTitle")) + "</h2><p>" + esc(t("codePrompt")) + "</p>" +
+      '<form id="code-form"><input type="password" id="code-input" inputmode="numeric" autocomplete="off">' +
+      '<p class="error" id="code-error" hidden>' + esc(t("codeWrong")) + "</p>" +
+      '<div class="row"><button type="button" class="btn secondary" id="code-cancel">' + esc(t("cancel")) +
+      '</button><button type="submit" class="btn">OK</button></div></form>',
+      function (el) {
+        var input = el.querySelector("#code-input");
+        input.focus();
+        el.querySelector("#code-cancel").onclick = closeModal;
+        el.querySelector("#code-form").onsubmit = function (ev) {
+          ev.preventDefault();
+          if (input.value === String(CONFIG.wardCode)) {
+            staffUnlocked = true;
+            closeModal();
+            then();
+          } else {
+            el.querySelector("#code-error").hidden = false;
+            input.value = "";
+          }
+        };
+      });
+  }
+
+  function viewGuideEdit() {
+    if (!staffUnlocked) { location.hash = "#home"; return ""; }
+    var g = state.guide || {};
+    var defaultMode = g.mode || (state.baby && state.baby.feeding === "bottle" ? "bottle" : "topup");
+    return "<h2>" + esc(t("guideEditTitle")) + '</h2><p class="muted">' + esc(t("staffOnly")) + "</p>" +
+      '<div class="warn">' + esc(t("guideDisclaimer")) + "</div>" +
+      '<form id="guide-form" class="card">' +
+      '<span class="label" style="margin-top:0">' + esc(t("fieldGuideMode")) + "</span>" +
+      choiceGroup("mode", [
+        { value: "bottle", label: t("guideModeBottle") },
+        { value: "topup", label: t("guideModeTopup") }
+      ], defaultMode) +
+      '<label for="g-ml">' + esc(t("fieldGuideMl")) + "</label>" + stepper("g-ml", g.ml, 5) +
+      '<span class="label">' + esc(t("fieldGuideHours")) + "</span>" +
+      choiceGroup("hours", [
+        { value: "2", label: t("everyHours", { hours: 2 }) },
+        { value: "3", label: t("everyHours", { hours: 3 }) },
+        { value: "4", label: t("everyHours", { hours: 4 }) }
+      ], g.hours ? String(g.hours) : "3") +
+      '<span class="label">' + esc(t("fieldGuideMilk")) + "</span>" +
+      choiceGroup("milk", [
+        { value: "ebmThenFormula", label: t("milkEbmThenFormula") },
+        { value: "formula", label: t("milkFormulaShort") },
+        { value: "ebm", label: t("milkEbmShort") }
+      ], g.milk || "ebmThenFormula") +
+      '<span class="label">' + esc(t("fieldGuideMethod")) + "</span>" +
+      choiceGroup("method", methodOptions(), g.method || (defaultMode === "bottle" ? "bottle" : "cup")) +
+      '<label for="g-weigh">' + esc(t("nextWeigh")) + "</label>" +
+      '<input type="date" id="g-weigh" value="' + esc(g.weighDate || nextWeighDate()) + '">' +
+      '<p class="muted" style="margin-top:6px">' + esc(t("weighHelp")) + "</p>" +
+      '<label for="g-notes">' + esc(t("fieldGuideNotes")) + "</label>" +
+      '<textarea id="g-notes" maxlength="300">' + esc(g.notes || "") + "</textarea>" +
+      '<p class="error" id="g-error" hidden></p>' +
+      '<div class="row"><a class="btn secondary" href="#home">' + esc(t("cancel")) + "</a>" +
+      '<button type="submit" class="btn">' + esc(t("save")) + "</button></div>" +
+      (state.guide ? '<button type="button" class="btn danger" id="g-remove">' + esc(t("guideRemove")) + "</button>" : "") +
+      "</form>";
+  }
+
+  function wireGuideEdit() {
+    var form = document.getElementById("guide-form");
+    if (!form) return;
+    wireChoices(form);
+    wireSteppers(form);
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var ml = num(document.getElementById("g-ml").value);
+      if (!ml) return showError("g-error", t("needAmount"));
+      state.guide = {
+        mode: formState.mode,
+        ml: Math.round(ml),
+        hours: parseInt(formState.hours, 10),
+        milk: formState.milk,
+        method: formState.method,
+        weighDate: document.getElementById("g-weigh").value || null,
+        notes: document.getElementById("g-notes").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      save();
+      staffUnlocked = false;
+      toast(t("saved"));
+      location.hash = "#home";
+    };
+    var rm = document.getElementById("g-remove");
+    if (rm) rm.onclick = function () {
+      confirmBox(t("guideRemove"), t("guideRemoveConfirm"), t("guideRemove"), function () {
+        state.guide = null;
+        save();
+        staffUnlocked = false;
+        location.hash = "#home";
+      });
+    };
+  }
+
+  // ---------- Home: guide, buttons, log, review ----------
+
+  function viewHome() {
+    var feeding = state.baby ? state.baby.feeding : "breast";
+    var html = guideCard();
+
+    if (state.timer) {
+      html += '<div class="card"><p>' + esc(t("timerRunning", { time: hhmm(new Date(state.timer.start)) })) +
+        '</p><a class="btn" href="#add/breast">' + esc(t("timerOpen")) + "</a></div>";
+    }
+
+    html += '<h3 class="section">' + esc(t("homeFeeds")) + '</h3><div class="big-grid">';
+    if (feeding !== "bottle") {
+      html += '<a class="big breast" href="#add/breast"><span class="ico" aria-hidden="true">♡</span>' + esc(t("btnBreast")) + "</a>";
+    }
+    if (feeding === "bottle") {
+      html += '<a class="big bottle" href="#add/bottle"><span class="ico" aria-hidden="true">+</span>' + esc(t("btnBottle")) + "</a>";
+    } else {
+      html += '<a class="big bottle" href="#add/bottle"><span class="ico" aria-hidden="true">+</span>' + esc(t("btnTopup")) + "</a>";
+    }
+    html += "</div>";
+
+    html += '<h3 class="section">' + esc(t("homeOutput")) + '</h3><div class="big-grid">' +
+      '<button type="button" class="big wee" id="btn-wee"><span class="ico" aria-hidden="true">💧</span>' + esc(t("btnWee")) + "</button>" +
+      '<button type="button" class="big poo" id="btn-poo"><span class="ico" aria-hidden="true">●</span>' + esc(t("btnPoo")) + "</button></div>";
+
+    if (feeding !== "bottle") {
+      html += '<a class="btn secondary" style="margin-top:0" href="#add/expressed">' + esc(t("btnExpressed")) + "</a>";
+    }
+
+    html += '<h3 class="section">' + esc(t("logTitle")) + "</h3>" + logList(sortedEntries());
+    html += '<a class="btn" href="#review">' + esc(t("btnReview")) + "</a>";
+    return html;
+  }
+
+  function logList(entries) {
+    if (!entries.length) return '<p class="muted">' + esc(t("logEmpty")) + "</p>";
+    var html = "", currentDay = "";
+    entries.forEach(function (e, i) {
+      var d = new Date(e.time), label = dayLabel(d);
+      if (label !== currentDay) {
+        if (i > 0) html += "</ul>";
+        html += '<div class="day-head">' + esc(label) + '</div><ul class="entries">';
+        currentDay = label;
+      }
+      html += '<li class="' + e.type + '"><span class="entry-time">' + hhmm(d) + "</span>" +
+        '<span class="entry-text">' + esc(entryText(e)) +
+        (e.note ? '<span class="entry-note">' + esc(e.note) + "</span>" : "") + "</span>" +
+        '<button type="button" class="entry-edit" data-edit="' + esc(e.id) + '">' + esc(t("edit")) + "</button></li>";
+    });
+    return html + "</ul>";
+  }
+
+  function wireHome() {
+    var ge = document.getElementById("guide-edit");
+    if (ge) ge.onclick = function () { askWardCode(function () { location.hash = "#guide"; }); };
+    document.getElementById("btn-wee").onclick = quickWee;
+    document.getElementById("btn-poo").onclick = quickPoo;
+    document.querySelectorAll("[data-edit]").forEach(function (b) {
+      b.onclick = function () { location.hash = "#edit/" + b.getAttribute("data-edit"); };
+    });
+  }
+
+  // Wee: one tap on the size saves it, with the time set to now unless changed
+  function quickWee() {
+    modal("<h2>" + esc(t("addWeeTitle")) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
+      '<span class="label">' + esc(t("fieldWeeSize")) + '</span><div class="size-grid">' +
+      '<button type="button" class="size" data-size="small"><span class="dot s"></span>' + esc(t("weeSmall")) + "</button>" +
+      '<button type="button" class="size" data-size="medium"><span class="dot m"></span>' + esc(t("weeMedium")) + "</button>" +
+      '<button type="button" class="size" data-size="large"><span class="dot l"></span>' + esc(t("weeLarge")) + "</button></div>" +
+      '<button type="button" class="btn secondary" id="q-cancel">' + esc(t("cancel")) + "</button>",
+      function (el) {
+        el.querySelector("#q-cancel").onclick = closeModal;
+        el.querySelectorAll("[data-size]").forEach(function (b) {
+          b.onclick = function () {
+            var when = fromLocalInput(el.querySelector("#q-time").value) || new Date();
+            state.entries.push({ id: uid(), type: "wee", size: b.getAttribute("data-size"), time: when.toISOString() });
+            save();
+            closeModal();
+            toast(t("saved"));
+            render();
+          };
+        });
+      });
+  }
+
+  function quickPoo() {
+    modal("<h2>" + esc(t("addPooTitle")) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
+      '<div class="row"><button type="button" class="btn secondary" id="q-cancel">' + esc(t("cancel")) + "</button>" +
+      '<button type="button" class="btn" id="q-save">' + esc(t("save")) + "</button></div>",
+      function (el) {
+        el.querySelector("#q-cancel").onclick = closeModal;
+        el.querySelector("#q-save").onclick = function () {
+          var when = fromLocalInput(el.querySelector("#q-time").value) || new Date();
+          state.entries.push({ id: uid(), type: "poo", time: when.toISOString() });
+          save();
+          closeModal();
+          toast(t("saved"));
+          render();
+        };
+      });
+  }
+
+  // ---------- Entry forms (add and edit) ----------
+
+  function viewEntryForm(type, existing) {
+    var e = existing || {};
+    var time = e.time ? toLocalInput(new Date(e.time)) : toLocalInput(new Date());
+    var feeding = state.baby ? state.baby.feeding : "breast";
+    var titleKey = existing ? "editTitle" : {
+      breast: "addBreastTitle",
+      bottle: feeding === "bottle" ? "addBottleTitle" : "addTopupTitle",
+      expressed: "addExpressedTitle"
+    }[type];
+    var html = "<h2>" + esc(t(titleKey)) + '</h2><form id="entry-form" class="card">';
+
+    if (type === "breast") {
+      if (!existing) {
+        html += '<div id="timer-box">' + timerBoxHtml() + "</div>" +
+          '<p class="muted" style="margin-top:12px">' + esc(t("timerOr")) + "</p>";
+      }
+      html += timeField("f-time", time) +
+        '<label for="f-minutes">' + esc(t("fieldMinutes")) + "</label>" + stepper("f-minutes", e.minutes, 5) +
+        '<span class="label">' + esc(t("fieldSide")) + "</span>" +
+        choiceGroup("side", [
+          { value: "left", label: t("sideLeft") },
+          { value: "right", label: t("sideRight") },
+          { value: "both", label: t("sideBoth") }
+        ], e.side || null, true);
+      if (!existing) {
+        html += '<span class="label">' + esc(t("fieldTopupGiven")) + "</span>" +
+          choiceGroup("topupGiven", [{ value: "no", label: t("no") }, { value: "yes", label: t("yes") }], "no") +
+          '<div id="topup-extra" hidden>' +
+          '<span class="label">' + esc(t("fieldMilk")) + "</span>" +
+          choiceGroup("milk", [{ value: "formula", label: t("milkFormulaShort") }, { value: "ebm", label: t("milkEbmShort") }], "formula") +
+          '<label for="f-ml">' + esc(t("fieldMl")) + "</label>" + stepper("f-ml", "", 5) +
+          '<span class="label">' + esc(t("fieldMethod")) + "</span>" +
+          choiceGroup("method", methodOptions(), defaultMethod()) + "</div>";
+      }
+    }
+
+    if (type === "bottle") {
+      // The amount is never pre-filled from the guide, so parents log what was actually taken
+      html += '<span class="label" style="margin-top:0">' + esc(t("fieldMilk")) + "</span>" +
+        choiceGroup("milk", [{ value: "formula", label: t("milkFormulaShort") }, { value: "ebm", label: t("milkEbmShort") }], e.milk || "formula") +
+        '<label for="f-ml">' + esc(t("fieldMlTaken")) + "</label>" + stepper("f-ml", e.ml, 5) +
+        '<span class="label">' + esc(t("fieldMethod")) + "</span>" +
+        choiceGroup("method", methodOptions(), e.method || defaultMethod()) +
+        timeField("f-time", time);
+    }
+
+    if (type === "expressed") {
+      html += '<label for="f-ml" style="margin-top:0">' + esc(t("fieldExpressedMl")) + "</label>" + stepper("f-ml", e.ml, 5) +
+        timeField("f-time", time);
+    }
+
+    if (type === "wee") {
+      html += '<span class="label" style="margin-top:0">' + esc(t("fieldWeeSize")) + "</span>" +
+        choiceGroup("size", [
+          { value: "small", label: t("weeSmall") },
+          { value: "medium", label: t("weeMedium") },
+          { value: "large", label: t("weeLarge") }
+        ], e.size || "medium") + timeField("f-time", time);
+    }
+
+    if (type === "poo") html += timeField("f-time", time);
+
+    html += '<label for="f-note">' + esc(t("fieldNote")) + "</label>" +
+      '<input type="text" id="f-note" maxlength="140" value="' + esc(e.note || "") + '">' +
+      '<p class="error" id="f-error" hidden></p>' +
+      '<div class="row"><a class="btn secondary" href="#home">' + esc(t("cancel")) + "</a>" +
+      '<button type="submit" class="btn">' + esc(t("save")) + "</button></div>" +
+      (existing ? '<button type="button" class="btn danger" id="f-delete">' + esc(t("delete")) + "</button>" : "") +
+      "</form>";
+    return html;
+  }
+
+  // How a feed was given: taken from the guide if staff set one, otherwise a sensible default
+  function defaultMethod() {
+    if (state.guide && state.guide.method) return state.guide.method;
+    return state.baby && state.baby.feeding === "bottle" ? "bottle" : "cup";
+  }
+
+  function timerBoxHtml() {
+    if (state.timer) {
+      return '<div class="timer" id="timer-display">' + elapsedText() + "</div>" +
+        '<button type="button" class="btn" id="timer-stop">' + esc(t("timerStop")) + "</button>";
+    }
+    return '<button type="button" class="btn" id="timer-start">' + esc(t("timerStart")) + "</button>";
+  }
+
+  function elapsedText() {
+    var secs = Math.max(0, Math.floor((Date.now() - new Date(state.timer.start).getTime()) / 1000));
+    return pad(Math.floor(secs / 60)) + ":" + pad(secs % 60);
+  }
+
+  function wireTimer() {
+    var box = document.getElementById("timer-box");
+    if (!box) return;
+    var start = document.getElementById("timer-start");
+    var stop = document.getElementById("timer-stop");
+    if (start) start.onclick = function () {
+      state.timer = { start: new Date().toISOString() };
+      save();
+      box.innerHTML = timerBoxHtml();
+      wireTimer();
+    };
+    if (stop) stop.onclick = function () {
+      var startTime = new Date(state.timer.start);
+      document.getElementById("f-minutes").value = Math.max(1, Math.round((Date.now() - startTime.getTime()) / 60000));
+      document.getElementById("f-time").value = toLocalInput(startTime);
+      state.timer = null;
+      save();
+      box.innerHTML = timerBoxHtml();
+      wireTimer();
+    };
+    clearInterval(timerTick);
+    if (state.timer) {
+      timerTick = setInterval(function () {
+        var d = document.getElementById("timer-display");
+        if (d) d.textContent = elapsedText(); else clearInterval(timerTick);
+      }, 1000);
+    }
+  }
+
+  function wireEntryForm(type, existing) {
+    var form = document.getElementById("entry-form");
+    if (!form) return;
+    wireChoices(form, function (name, val) {
+      if (name === "topupGiven") document.getElementById("topup-extra").hidden = val !== "yes";
+    });
+    wireSteppers(form);
+    wireTimer();
+
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var when = fromLocalInput(document.getElementById("f-time").value) || new Date();
+      var entry = existing ? existing : { id: uid(), type: type };
+      var extra = null;
+      entry.time = when.toISOString();
+      entry.note = document.getElementById("f-note").value.trim();
+
+      if (type === "breast") {
+        var mins = num(document.getElementById("f-minutes").value);
+        if (!mins) return showError("f-error", t("needMinutes"));
+        entry.minutes = Math.round(mins);
+        entry.side = formState.side || null;
+        if (!existing && formState.topupGiven === "yes") {
+          var tml = num(document.getElementById("f-ml").value);
+          if (!tml) return showError("f-error", t("needTopupAmount"));
+          // Top-up is logged as its own entry, timed at the end of the breastfeed (never in the future)
+          var end = Math.min(when.getTime() + entry.minutes * 60000, Date.now());
+          extra = { id: uid(), type: "bottle", topup: true, milk: formState.milk, method: formState.method, ml: Math.round(tml),
+            time: new Date(end).toISOString(), note: "" };
+        }
+      }
+      if (type === "bottle" || type === "expressed") {
+        var ml = num(document.getElementById("f-ml").value);
+        if (!ml) return showError("f-error", t("needAmount"));
+        entry.ml = Math.round(ml);
+        if (type === "bottle") {
+          entry.milk = formState.milk;
+          entry.method = formState.method;
+          if (!existing) entry.topup = !(state.baby && state.baby.feeding === "bottle");
+        }
+      }
+      if (type === "wee") entry.size = formState.size;
+
+      if (!existing) state.entries.push(entry);
+      if (extra) state.entries.push(extra);
+      save();
+      toast(t("saved"));
+      location.hash = "#home";
+    };
+
+    var del = document.getElementById("f-delete");
+    if (del) del.onclick = function () {
+      confirmBox(t("deleteConfirmTitle"), t("deleteConfirm"), t("delete"), function () {
+        state.entries = state.entries.filter(function (x) { return x.id !== existing.id; });
+        save();
+        toast(t("deleted"));
+        location.hash = "#home";
+      });
+    };
+  }
+
+  // ---------- Review: totals of what was logged in the last 24 hours ----------
+  // Large print so staff can read it at the bedside. Adds up logged entries only.
+  // Nothing is compared with the guide or worked out per kg.
+
+  function tile(label, value, sub, wide) {
+    return '<div class="tile' + (wide ? " wide" : "") + '"><div class="tile-label">' + esc(label) + "</div>" +
+      '<div class="tile-value">' + esc(value) + "</div>" +
+      (sub ? '<div class="tile-sub">' + esc(sub) + "</div>" : "") + "</div>";
+  }
+
+  function viewReview() {
+    var now = Date.now();
+    var all = sortedEntries();
+    var recent = all.filter(function (e) { return inLast24(e, now); });
+    var r = { bCount: 0, bMin: 0, fMl: 0, eMl: 0, xMl: 0, wee: 0, small: 0, medium: 0, large: 0, poo: 0,
+      lastWee: null, lastPoo: null, ngCount: 0, ngMl: 0, lastNg: null, anyNg: false };
+    recent.forEach(function (e) {
+      if (e.type === "breast") { r.bCount++; r.bMin += e.minutes || 0; }
+      if (e.type === "bottle" && e.milk === "formula") r.fMl += e.ml || 0;
+      if (e.type === "bottle" && e.milk === "ebm") r.eMl += e.ml || 0;
+      if (e.type === "bottle" && e.method === "ng") { r.ngCount++; r.ngMl += e.ml || 0; }
+      if (e.type === "expressed") r.xMl += e.ml || 0;
+      if (e.type === "wee") { r.wee++; r[e.size]++; }
+      if (e.type === "poo") r.poo++;
+    });
+    all.forEach(function (e) {
+      if (e.type === "wee" && !r.lastWee) r.lastWee = new Date(e.time);
+      if (e.type === "poo" && !r.lastPoo) r.lastPoo = new Date(e.time);
+      if (e.type === "bottle" && e.method === "ng") { r.anyNg = true; if (!r.lastNg) r.lastNg = new Date(e.time); }
+    });
+
+    var b = state.baby;
+    var feeding = b ? b.feeding : "breast";
+    var html = '<div class="review"><h2>' + esc(t("reviewTitle")) + '</h2><p class="muted">' +
+      esc(t("reviewPeriod", { from: whenText(new Date(now - DAY_MS)), to: whenText(new Date(now)) })) + "</p>";
+
+    var oldest = all.length ? new Date(all[all.length - 1].time) : null;
+    if (!oldest) html += '<div class="warn">' + esc(t("reviewNoEntries")) + "</div>";
+    else if (now - oldest.getTime() < DAY_MS) html += '<div class="warn">' + esc(t("reviewPartial", { time: whenText(oldest) })) + "</div>";
+
+    if (b) {
+      var hours = Math.floor((now - new Date(b.born).getTime()) / 3600000);
+      html += '<p class="baby-line">' + esc(b.birthWeight + " g") + " · " + esc(t("hoursOld", { hours: hours })) +
+        " · " + esc(feedingText(feeding)) + '<br><span class="muted">' + esc(t("reviewBorn") + " " + whenText(new Date(b.born))) + "</span></p>";
+    }
+
+    html += '<h3 class="section">' + esc(t("reviewIntake")) + '</h3><div class="tiles">';
+    if (feeding !== "bottle" || r.bCount) {
+      html += tile(t("reviewBreast"), String(r.bCount), t("minutesValue", { minutes: r.bMin }));
+    }
+    html += tile(t("reviewTotalMl"), (r.fMl + r.eMl) + " ml",
+      t("milkFormulaShort") + " " + r.fMl + " · " + t("reviewEbmShort") + " " + r.eMl, feeding === "bottle" && !r.bCount);
+    html += "</div>";
+
+    if (r.anyNg || (state.guide && state.guide.method === "ng")) {
+      html += '<div class="tiles">' +
+        tile(t("reviewNg"), String(r.ngCount), r.ngMl + " ml") +
+        tile(t("reviewLastNg"), r.lastNg ? hhmm(r.lastNg) : "–", r.lastNg ? dayLabel(r.lastNg) : t("none")) + "</div>";
+    }
+
+    html += '<h3 class="section">' + esc(t("reviewOutput")) + '</h3><div class="tiles">' +
+      tile(t("reviewWees"), String(r.wee), t("weeSmallShort") + " " + r.small + " · " + t("weeMediumShort") + " " + r.medium + " · " + t("weeLargeShort") + " " + r.large) +
+      tile(t("reviewPoos"), String(r.poo), "") +
+      tile(t("reviewLastWee"), r.lastWee ? hhmm(r.lastWee) : "–", r.lastWee ? dayLabel(r.lastWee) : t("none")) +
+      tile(t("reviewLastPoo"), r.lastPoo ? hhmm(r.lastPoo) : "–", r.lastPoo ? dayLabel(r.lastPoo) : t("none")) +
+      "</div>";
+
+    if (feeding !== "bottle" && r.xMl) html += '<p class="muted">' + esc(t("reviewExpressed")) + ": " + r.xMl + " ml</p>";
+
+    if (state.guide) {
+      html += '<div class="card" style="margin-top:14px"><h3>' + esc(t("guideTitle")) + "</h3><p>" + esc(guideText(state.guide)) + "</p>" +
+        guideDetails(state.guide) + "</div>";
+    }
+
+    html += '<p class="muted">' + esc(t("reviewNote")) + "</p></div>";
+    return html;
+  }
+
+  // ---------- Help and settings ----------
+
+  function viewHelp() {
+    return "<h2>" + esc(t("helpTitle")) + "</h2>" +
+      '<div class="warn">' + esc(t("helpPlaceholder")) + "</div>" +
+      '<div class="card"><p>' + esc(t("helpCallBell")) + '</p><p style="margin:0">' + esc(t("helpEmergency")) + "</p></div>";
+  }
+
+  function viewSettings() {
+    var b = state.baby;
+    return "<h2>" + esc(t("settingsTitle")) + '</h2><div class="card">' +
+      '<span class="label" style="margin-top:0">' + esc(t("settingsLanguage")) + "</span>" +
+      choiceGroup("lang", [{ value: "en", label: "English" }, { value: "cy", label: "Cymraeg" }], state.lang) +
+      '<span class="label">' + esc(t("settingsTheme")) + "</span>" +
+      choiceGroup("theme", [
+        { value: "auto", label: t("themeAuto") },
+        { value: "dark", label: t("themeDark") },
+        { value: "light", label: t("themeLight") }
+      ], state.theme) + "</div>" +
+      '<div class="card"><h3>' + esc(t("babyTitle")) + "</h3>" +
+      (b ? '<p class="muted">' + esc(b.birthWeight + " g, " + whenText(new Date(b.born)) + ", " + feedingText(b.feeding)) + "</p>" : "") +
+      '<a class="btn secondary" href="#baby">' + esc(t("babyChange")) + "</a></div>" +
+      '<div class="card"><h3>' + esc(t("aboutTitle")) + '</h3><a class="btn secondary" href="#welcome">' + esc(t("aboutOpen")) + "</a>" +
+      '<p class="muted" style="margin:12px 0 0">' + esc(t("aboutVersion", { version: CONFIG.version || "" })) + "</p></div>" +
+      '<div class="card"><h3>' + esc(t("settingsClear")) + '</h3><p class="muted">' + esc(t("settingsClearHelp")) +
+      '</p><button type="button" class="btn danger" id="clear-all">' + esc(t("settingsClear")) + "</button></div>";
+  }
+
+  function wireSettings() {
+    var main = document.getElementById("view");
+    wireChoices(main, function (name, val) {
+      if (name === "lang") setLang(val);
+      if (name === "theme") { state.theme = val; save(); applyTheme(); }
+    });
+    document.getElementById("clear-all").onclick = function () {
+      confirmBox(t("clearConfirmTitle"), t("clearConfirm"), t("clearYes"), function () {
+        var lang = state.lang, theme = state.theme;
+        state = emptyState();
+        state.lang = lang;
+        state.theme = theme;
+        save();
+        toast(t("cleared"));
+        location.hash = "#welcome";
+        render();
+      });
+    };
+  }
+
+  // ---------- Router ----------
+
+  function render() {
+    clearInterval(timerTick);
+    formState = {};
+    var hash = (location.hash || "#home").slice(1);
+    var parts = hash.split("/");
+    var route = parts[0];
+
+    // First use: information page, then baby details
+    if (!state.welcomed) route = "welcome";
+    else if (!state.baby && route !== "welcome") route = "baby";
+
+    var main = document.getElementById("view");
+    var html = "", after = null, nav = route;
+    var setup = route === "welcome" || (route === "baby" && !state.baby);
+
+    if (route === "welcome") { html = viewWelcome(); after = wireWelcome; nav = "settings"; }
+    else if (route === "baby") { html = viewBaby(); after = wireBaby; nav = "settings"; }
+    else if (route === "add" && ["breast", "bottle", "expressed"].indexOf(parts[1]) !== -1) {
+      html = viewEntryForm(parts[1], null);
+      after = function () { wireEntryForm(parts[1], null); };
+      nav = "home";
+    } else if (route === "edit") {
+      var entry = state.entries.filter(function (e) { return e.id === parts[1]; })[0];
+      if (!entry) { location.hash = "#home"; return; }
+      html = viewEntryForm(entry.type, entry);
+      after = function () { wireEntryForm(entry.type, entry); };
+      nav = "home";
+    } else if (route === "guide") { html = viewGuideEdit(); after = wireGuideEdit; nav = "home"; }
+    else if (route === "review") { html = viewReview(); }
+    else if (route === "help") { html = viewHelp(); }
+    else if (route === "settings") { html = viewSettings(); after = wireSettings; }
+    else { html = viewHome(); after = wireHome; nav = "home"; }
+
+    main.innerHTML = html;
+    if (after) after();
+    document.querySelector(".tabbar").hidden = setup;
+    document.querySelectorAll(".tabbar a").forEach(function (a) {
+      var active = a.getAttribute("data-nav") === nav;
+      a.classList.toggle("active", active);
+      if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Start ----------
+
+  function start() {
+    applyTheme();
+    setInterval(applyTheme, 60 * 1000);
+    document.getElementById("lang-toggle").onclick = function () { setLang(state.lang === "en" ? "cy" : "en"); };
+    loadLanguages().then(function () {
+      applyStaticText();
+      render();
+      window.addEventListener("hashchange", render);
+    }).catch(function () {
+      document.getElementById("view").innerHTML = "<p>Could not load the app text. Please reload the page.</p>";
+    });
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    }
+  }
+
+  start();
+})();
