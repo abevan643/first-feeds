@@ -348,17 +348,39 @@
 
   // ---------- Welcome page ----------
 
+  // Simple line icons for the welcome page. Decorative only, so hidden from screen readers.
+  var WELCOME_ICONS = {
+    bottle: '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M27 6h10v6H27z"/><path d="M25 12h14l3 8v32a6 6 0 0 1-6 6h-8a6 6 0 0 1-6-6V20z"/>' +
+      '<path d="M22 30h8M22 38h8M22 46h8"/><path d="M41 38c3-4 9-3 9 2 0 4-5 7-9 10-4-3-9-6-9-10 0-5 6-6 9-2z" fill="currentColor" stroke="none" opacity="0.85"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
+    qr: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>' +
+      '<path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/></svg>',
+    info: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>'
+  };
+
   function viewWelcome() {
-    return "<h2>" + esc(t("welcomeTitle")) + "</h2>" +
-      '<div class="choices" style="margin-bottom:14px">' +
+    return '<div class="welcome">' +
+      '<section class="hero">' +
+      '<div class="hero-art">' + WELCOME_ICONS.bottle + "</div>" +
+      "<h2>" + esc(t("welcomeTitle")) + "</h2>" +
+      '<p class="hero-text">' + esc(t("welcomeWhat")) + "</p>" +
+      "</section>" +
+      '<div class="choices lang-choice">' +
       '<button type="button" class="choice" data-lang="en" aria-pressed="' + (state.lang === "en") + '">English</button>' +
       '<button type="button" class="choice" data-lang="cy" aria-pressed="' + (state.lang === "cy") + '">Cymraeg</button></div>' +
-      '<div class="card"><p style="margin:0">' + esc(t("welcomeWhat")) + "</p></div>" +
-      '<div class="warn"><strong>' + esc(t("disclaimerTitle")) + "</strong><br>" + esc(t("disclaimerText")) + "</div>" +
-      '<div class="card"><p style="margin:0">' + esc(t("welcomeData")) + "</p></div>" +
-      '<div class="card"><p style="margin:0"><strong>' + esc(t("welcomeHomeScreen")) + "</strong></p></div>" +
-      (state.lang === "cy" ? '<p class="muted">' + esc(t("cyDraftNote")) + "</p>" : "") +
-      '<button type="button" class="btn" id="welcome-start">' + esc(state.welcomed ? t("back") : t("welcomeStart")) + "</button>";
+      '<ul class="info-list">' +
+      '<li><span class="info-ico">' + WELCOME_ICONS.phone + "</span><span>" + esc(t("welcomeData")) + "</span></li>" +
+      '<li><span class="info-ico">' + WELCOME_ICONS.qr + "</span><span>" + esc(t("welcomeHomeScreen")) + "</span></li>" +
+      "</ul>" +
+      '<div class="note"><span class="info-ico">' + WELCOME_ICONS.info + "</span><div><strong>" + esc(t("disclaimerTitle")) + "</strong>" +
+      "<p>" + esc(t("disclaimerText")) + "</p></div></div>" +
+      (state.lang === "cy" && t("cyDraftNote") ? '<p class="muted">' + esc(t("cyDraftNote")) + "</p>" : "") +
+      '<button type="button" class="btn start-btn" id="welcome-start">' + esc(state.welcomed ? t("back") : t("welcomeStart")) + "</button>" +
+      "</div>";
   }
 
   function wireWelcome() {

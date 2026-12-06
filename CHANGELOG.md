@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 (6 December 2026)
+
+- Welcome page redesigned: coloured header with a feeding bottle picture, rounded language buttons, simple icons beside the information about keeping the record on the phone and coming back to it, and a softer note box. Wording unchanged.
+
 ## 0.7.0 (3 December 2026)
 
 - Wee and Vomit buttons darkened in light mode so white text meets WCAG AA contrast (4.5:1).
