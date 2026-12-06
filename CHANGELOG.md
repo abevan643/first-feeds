@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 (6 December 2026)
+
+- Home screen restyled to match the welcome page: coloured header on the feeding guide, clock beside the time since the last feed, rounder logging buttons with the icon in a circle, coloured dots in the list of entries, rounded buttons and a highlighted tab in the bottom bar. Wording and layout order unchanged.
+
 ## 0.8.0 (6 December 2026)
 
 - Welcome page redesigned: coloured header with a feeding bottle picture, rounded language buttons, simple icons beside the information about keeping the record on the phone and coming back to it, and a softer note box. Wording unchanged.

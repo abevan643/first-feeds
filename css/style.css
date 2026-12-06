@@ -440,3 +440,65 @@ html.dark {
 .start-btn { font-size: 1.1875rem; min-height: 60px; border-radius: 999px; margin-top: 22px; box-shadow: 0 4px 12px rgba(29, 111, 184, 0.25); }
 html.dark .start-btn, html.dark .hero-art { box-shadow: none; }
 .welcome .note + .muted { margin-top: 10px; font-size: 0.9375rem; }
+
+/* Version 0.9: Home screen in the same style as the welcome page */
+.card { border-radius: 18px; }
+.card.guide {
+  border: 1px solid var(--line);
+  padding: 0 16px 14px;
+  overflow: hidden;
+}
+.guide-head {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 -16px 12px; padding: 12px 16px;
+  background: linear-gradient(160deg, var(--hero-a), var(--hero-b));
+}
+.guide-head h3 { margin: 0; font-size: 1.0625rem; }
+.guide-head .info-ico { background: var(--card); color: var(--hero-art); }
+.guide-main { font-size: 1.3125rem; }
+h3.section {
+  text-transform: none; letter-spacing: 0; font-size: 1.125rem;
+  color: var(--text); margin: 22px 0 10px;
+}
+.last-feed {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 999px;
+  background: var(--soft); color: var(--text);
+  font-size: 1rem;
+}
+.last-feed svg { color: var(--accent); flex: none; }
+.big {
+  border-radius: 20px;
+  box-shadow: 0 4px 12px rgba(20, 30, 45, 0.14);
+  transition: transform 0.08s ease;
+}
+.big:active { transform: scale(0.97); }
+.big .ico {
+  width: 52px; height: 52px; margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.22);
+}
+.big-grid.three .big .ico { width: 46px; height: 46px; font-size: 1.75rem; }
+html.dark .big { box-shadow: none; }
+html.dark .big .ico { background: rgba(0, 0, 0, 0.14); }
+html.text-xl .big-grid.three .big .ico { margin-bottom: 0; }
+.btn { border-radius: 999px; }
+.btn.secondary { background: var(--card); }
+ul.entries li {
+  border-left-width: 1px; border-radius: 14px; padding-left: 14px; position: relative;
+}
+ul.entries li::before {
+  content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--line);
+}
+ul.entries li.breast::before { background: var(--breast); }
+ul.entries li.bottle::before { background: var(--bottle); }
+ul.entries li.wee::before { background: var(--wee); }
+ul.entries li.poo::before { background: var(--poo); }
+ul.entries li.expressed::before { background: var(--expressed); }
+ul.entries li.vomit::before { background: #43716a; }
+ul.entries li.breast, ul.entries li.bottle, ul.entries li.wee, ul.entries li.poo, ul.entries li.expressed, ul.entries li.vomit { border-left-color: var(--line); }
+.entry-edit { border-radius: 999px; }
+.tabbar a .ico {
+  padding: 2px 18px; border-radius: 999px; margin-bottom: 2px;
+}
+.tabbar a.active .ico { background: var(--soft); }

@@ -358,6 +358,10 @@
     qr: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>' +
       '<path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/></svg>',
+    clipboard: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     info: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>'
   };
@@ -458,13 +462,17 @@
     return html + "</dl>";
   }
 
+  function guideHead() {
+    return '<div class="guide-head"><span class="info-ico">' + WELCOME_ICONS.clipboard + "</span><h3>" + esc(t("guideTitle")) + "</h3></div>";
+  }
+
   function guideCard() {
     var g = state.guide;
     if (!g) {
-      return '<div class="card guide"><h3>' + esc(t("guideTitle")) + '</h3><p class="muted">' + esc(t("guideNone")) +
+      return '<div class="card guide">' + guideHead() + '<p class="muted">' + esc(t("guideNone")) +
         '</p><button type="button" class="link-btn" id="guide-edit">' + esc(t("guideEdit")) + "</button></div>";
     }
-    return '<div class="card guide"><h3>' + esc(t("guideTitle")) + '</h3><p class="guide-main">' + esc(guideText(g)) + "</p>" +
+    return '<div class="card guide">' + guideHead() + '<p class="guide-main">' + esc(guideText(g)) + "</p>" +
       guideDetails(g) +
       (g.notes ? "<p>" + esc(g.notes) + "</p>" : "") +
       '<p class="muted">' + esc(t("guideResponsive")) + "</p>" +
@@ -614,7 +622,7 @@
     var d = new Date(last.time);
     var mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
     var ago = mins < 60 ? t("agoMin", { m: mins }) : t("agoHourMin", { h: Math.floor(mins / 60), m: mins % 60 });
-    return '<p class="last-feed" id="last-feed">' + esc(t("lastFeed", { ago: ago, time: hhmm(d) })) + "</p>";
+    return '<p class="last-feed" id="last-feed">' + WELCOME_ICONS.clock + "<span>" + esc(t("lastFeed", { ago: ago, time: hhmm(d) })) + "</span></p>";
   }
 
   function byText(b) { return { mum: t("byMum"), partner: t("byPartner"), staff: t("byStaff") }[b] || ""; }
@@ -645,7 +653,7 @@
       if (!el) { clearInterval(timerTick); return; }
       var fresh = document.createElement("div");
       fresh.innerHTML = lastFeedLine();
-      if (fresh.firstChild) el.textContent = fresh.firstChild.textContent;
+      if (fresh.firstChild) el.innerHTML = fresh.firstChild.innerHTML;
     }, 60000);
     var ge = document.getElementById("guide-edit");
     if (ge) ge.onclick = function () { askWardCode(function () { location.hash = "#guide"; }); };
