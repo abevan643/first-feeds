@@ -502,3 +502,77 @@ ul.entries li.breast, ul.entries li.bottle, ul.entries li.wee, ul.entries li.poo
   padding: 2px 18px; border-radius: 999px; margin-bottom: 2px;
 }
 .tabbar a.active .ico { background: var(--soft); }
+
+/* Version 1.0: twins, repeat button, timeline */
+:root { --twin1: #0f766e; --twin2: #a14a0b; }
+html.dark { --twin1: #5fb3a9; --twin2: #d9935c; }
+.title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.twin-tag {
+  display: inline-block; padding: 3px 12px; border-radius: 999px;
+  font-size: 0.9375rem; font-weight: 700; color: #fff; vertical-align: middle; white-space: nowrap;
+}
+html.dark .twin-tag { color: #0b0d10; }
+.twin-tag[hidden] { display: none; }
+.twin-tag.t1 { background: var(--twin1); }
+.twin-tag.t2 { background: var(--twin2); }
+h2 .twin-tag { margin-right: 10px; font-size: 1rem; }
+.twin-head { margin: 14px 0 6px; }
+.twin-switch { display: flex; gap: 8px; margin-bottom: 14px; }
+.twin-btn {
+  flex: 1; min-height: 52px; font: inherit; font-weight: 700; font-size: 1.0625rem;
+  border-radius: 999px; border: 2px solid var(--line); background: var(--card); color: var(--text);
+}
+.twin-btn.t1[aria-pressed="true"] { background: var(--twin1); border-color: var(--twin1); color: #fff; }
+.twin-btn.t2[aria-pressed="true"] { background: var(--twin2); border-color: var(--twin2); color: #fff; }
+html.dark .twin-btn[aria-pressed="true"] { color: #0b0d10; }
+.twin-timer { font-weight: 400; font-size: 0.875rem; }
+
+.repeat-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  min-height: 56px; margin: 0 0 6px; padding: 10px 16px;
+  font: inherit; font-weight: 600; text-align: left;
+  border-radius: 16px; border: 2px dashed var(--accent);
+  background: var(--soft); color: var(--text); cursor: pointer;
+}
+.repeat-ico {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--accent-text); font-size: 1.25rem;
+}
+#topup-extra .repeat-btn { margin-top: 14px; }
+
+.timeline {
+  position: relative; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 10px 0 28px; overflow: hidden;
+}
+.tl-night { position: absolute; top: 0; bottom: 0; background: var(--soft); }
+.tl-grid { position: absolute; top: 0; bottom: 22px; border-left: 1px dashed var(--line); }
+.tl-lane { position: relative; height: 44px; margin: 0 10px; }
+.tl-lane + .tl-lane { border-top: 1px solid var(--line); }
+.tl-name { position: absolute; left: 0; top: 2px; font-size: 0.8125rem; color: var(--muted); font-weight: 600; }
+.tl-lane .tl-dot, .tl-lane .tl-bar { position: absolute; top: 22px; transform: translateX(-50%); }
+.tl-lane .tl-bar { transform: none; }
+.tl-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--card); }
+.tl-bar { display: inline-block; height: 14px; min-width: 6px; border-radius: 7px; }
+.tl-bar.breast { background: var(--breast); }
+.tl-dot.bottle { background: var(--bottle); }
+.tl-dot.bottle.ng { box-shadow: 0 0 0 2px var(--bottle); }
+.tl-dot.wee { background: var(--wee); }
+.tl-dot.poo { background: var(--poo); }
+.tl-dot.vomit { background: #43716a; }
+html.dark .tl-dot.vomit { background: #7fa89f; }
+.tl-ticks { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 18px; }
+.tl-tick { position: absolute; transform: translateX(-50%); font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 4px; font-size: 0.9375rem; color: var(--muted); }
+.tl-key { display: inline-flex; align-items: center; gap: 6px; }
+.tl-key .tl-bar { width: 22px; }
+.tl-night-key { display: inline-block; width: 22px; height: 14px; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); }
+.timeline { padding: 10px 18px 0; }
+.tl-inner { position: relative; padding-bottom: 26px; }
+.tl-lane { margin: 0; }
+.tl-ticks { left: 0; right: 0; bottom: 4px; }
+.tl-grid { bottom: 22px; }
+.tl-lane.feeds { height: 58px; }
+.tl-lane.feeds .tl-bar { top: 20px; }
+.tl-lane.feeds .tl-dot { top: 38px; }
+.tl-lane.nappies .tl-dot { top: 22px; }

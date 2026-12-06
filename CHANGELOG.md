@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 (6 December 2026)
+
+- Twins. When setting up, staff or parents choose one baby or twins. Each twin has their own details, feeding guide, entries and breastfeed timer. Buttons at the top of Home and Review switch between twins, and the twin being logged for is shown in the top bar, on every form and on the review screen.
+- Changing from twins back to one baby asks before removing the other twin's record.
+- "Same as last time" button on the top-up or bottle feed screen. It fills in the milk, amount and method from the last one logged, only when tapped. It never uses the feeding guide.
+- 24-hour timeline on the review screen: breastfeeds as bars (length shows minutes), top-ups as dots, and wees, poos and vomits on a second line, with night (20:00 to 08:00) shaded. It shows what was logged and does not comment on gaps.
+- Seven new automated tests.
+
 ## 0.9.0 (6 December 2026)
 
 - Home screen restyled to match the welcome page: coloured header on the feeding guide, clock beside the time since the last feed, rounder logging buttons with the icon in a circle, coloured dots in the list of entries, rounded buttons and a highlighted tab in the bottom bar. Wording and layout order unchanged.

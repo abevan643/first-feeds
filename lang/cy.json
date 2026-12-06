@@ -214,5 +214,24 @@
   "settingsTextSize": "Maint y testun",
   "textStandard": "Arferol",
   "textLarge": "Mawr",
-  "textXl": "Mawr iawn"
+  "textXl": "Mawr iawn",
+
+  "babyCount": "Nifer y babanod",
+  "babyOne": "Un babi",
+  "babyTwins": "Gefeilliaid",
+  "twinLabel": "Gefell {n}",
+  "babyTitleTwin": "Manylion {twin}",
+  "babiesTitle": "Eich babanod",
+  "twinSwitchLabel": "Pa fabi?",
+  "twinTimerOn": "amserydd ymlaen",
+  "twinRemoveTitle": "Newid i un babi?",
+  "twinRemoveText": "Bydd hyn yn tynnu manylion, canllaw a chofnodion {twin} o'r ffôn hwn. Does dim modd dadwneud hyn.",
+  "twinRemoveYes": "Ie, tynnu",
+  "sameAsLast": "Yr un fath â'r tro diwethaf: {text}",
+  "sameAsLastDone": "Wedi'i lenwi o'r tro diwethaf. Gwiriwch cyn cadw.",
+  "timelineTitle": "Llinell amser",
+  "timelineLabel": "Llinell amser o'r cofnodion yn y 24 awr diwethaf",
+  "timelineFeeds": "Bwydo",
+  "timelineNappies": "Cewynnau",
+  "timelineNight": "Nos, 20:00 i 08:00"
 }

@@ -34,7 +34,12 @@
       baby: null,        // { birthWeight, born, feeding: "breast" | "mixed" | "bottle" }
       guide: null,       // { mode: "bottle" | "topup", ml, hours, notes, updatedAt }
       entries: [],
-      timer: null
+      timer: null,
+      // Twins: each baby's details, guide, entries and timer are kept in babies[].
+      // The baby being shown is copied into baby, guide, entries and timer above, so the
+      // rest of the app works the same for one baby or two. null means one baby.
+      babies: null,
+      active: 0
     };
   }
 
@@ -52,6 +57,9 @@
   }
 
   function save() {
+    if (state.babies) {
+      state.babies[state.active] = { baby: state.baby, guide: state.guide, entries: state.entries, timer: state.timer };
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
@@ -148,6 +156,39 @@
   function sortedEntries() {
     return state.entries.slice().sort(function (a, b) { return new Date(b.time) - new Date(a.time); });
   }
+  // ---------- Twins ----------
+  function isTwins() { return !!(state.babies && state.babies.length > 1); }
+  function twinName(i) { return t("twinLabel", { n: i + 1 }); }
+  function twinTag() {
+    return isTwins() ? '<span class="twin-tag t' + (state.active + 1) + '">' + esc(twinName(state.active)) + "</span>" : "";
+  }
+  function switchBaby(i) {
+    if (!isTwins() || i === state.active || !state.babies[i]) return;
+    save();
+    var r = state.babies[i];
+    state.active = i;
+    state.baby = r.baby;
+    state.guide = r.guide;
+    state.entries = r.entries || [];
+    state.timer = r.timer || null;
+    save();
+  }
+  function twinSwitcher() {
+    if (!isTwins()) return "";
+    return '<div class="twin-switch" role="group" aria-label="' + esc(t("twinSwitchLabel")) + '">' +
+      state.babies.map(function (r, i) {
+        var on = i === state.active;
+        var timer = (on ? state.timer : r.timer) ? ' <span class="twin-timer">(' + esc(t("twinTimerOn")) + ")</span>" : "";
+        return '<button type="button" class="twin-btn t' + (i + 1) + '" data-twin="' + i + '" aria-pressed="' + on + '">' +
+          esc(twinName(i)) + timer + "</button>";
+      }).join("") + "</div>";
+  }
+  function wireTwinSwitcher() {
+    document.querySelectorAll("[data-twin]").forEach(function (b) {
+      b.onclick = function () { switchBaby(parseInt(b.getAttribute("data-twin"), 10)); render(); };
+    });
+  }
+
   function inLast24(e, now) { var age = now - new Date(e.time).getTime(); return age >= 0 && age <= DAY_MS; }
 
   function milkText(m) { return m === "ebm" ? t("milkEbmShort") : t("milkFormulaShort"); }
@@ -404,8 +445,14 @@
 
   function viewBaby() {
     var b = state.baby || {};
-    return "<h2>" + esc(t("babyTitle")) + "</h2>" +
+    var title = isTwins() ? t("babyTitleTwin", { twin: twinName(state.active) }) : t("babyTitle");
+    // Number of babies is asked when setting up, and when changing the first baby's details
+    var askCount = !isTwins() || state.active === 0;
+    return "<h2>" + twinTag() + esc(title) + "</h2>" +
       '<form id="baby-form" class="card">' +
+      (askCount ? '<span class="label" style="margin-top:0">' + esc(t("babyCount")) + "</span>" +
+        choiceGroup("count", [{ value: "one", label: t("babyOne") }, { value: "twins", label: t("babyTwins") }],
+          isTwins() ? "twins" : "one") : "") +
       '<label for="b-weight">' + esc(t("fieldBirthWeight")) + "</label>" +
       '<input type="number" id="b-weight" inputmode="numeric" min="0" step="1" placeholder="3400" value="' + esc(b.birthWeight || "") + '">' +
       '<label for="b-born">' + esc(t("fieldBorn")) + "</label>" +
@@ -432,9 +479,38 @@
       if (!w || w < 300 || w > 7000) return showError("b-error", t("needWeight"));
       if (!born || born.getTime() > Date.now() + 5 * 60000) return showError("b-error", t("needBorn"));
       if (!formState.feeding) return showError("b-error", t("needFeeding"));
-      state.baby = { birthWeight: Math.round(w), born: born.toISOString(), feeding: formState.feeding };
+      var details = { birthWeight: Math.round(w), born: born.toISOString(), feeding: formState.feeding };
+      var count = formState.count || (isTwins() ? "twins" : "one");
+
+      if (count === "one" && isTwins()) {
+        // Going back to one baby removes the other twin's record, after asking
+        var other = state.active === 0 ? 1 : 0;
+        confirmBox(t("twinRemoveTitle"), t("twinRemoveText", { twin: twinName(other) }), t("twinRemoveYes"), function () {
+          state.baby = details;
+          state.babies = null;
+          state.active = 0;
+          save();
+          toast(t("saved"));
+          location.hash = "#home";
+          render();
+        });
+        return;
+      }
+
+      state.baby = details;
+      if (count === "twins" && !isTwins()) {
+        state.babies = [null, { baby: null, guide: null, entries: [], timer: null }];
+        state.active = 0;
+      }
       save();
       toast(t("saved"));
+      // Set up the second twin straight after the first
+      if (isTwins() && state.active === 0 && !state.babies[1].baby) {
+        switchBaby(1);
+        location.hash = "#baby";
+        render();
+        return;
+      }
       location.hash = "#home";
     };
   }
@@ -583,7 +659,7 @@
 
   function viewHome() {
     var feeding = state.baby ? state.baby.feeding : "breast";
-    var html = guideCard();
+    var html = twinSwitcher() + guideCard();
 
     if (state.timer) {
       html += '<div class="card"><p>' + esc(t("timerRunning", { time: hhmm(new Date(state.timer.start)) })) +
@@ -690,7 +766,7 @@
   function quickLog(type) {
     var q = QUICK[type];
     formState = {};
-    modal("<h2>" + esc(t(q.title)) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
+    modal("<h2>" + twinTag() + esc(t(q.title)) + "</h2>" + timeField("q-time", toLocalInput(new Date())) +
       byChoices() +
       '<span class="label">' + esc(t(q.label)) + '</span><div class="size-grid n' + q.options.length + '">' +
       q.options.map(function (o) {
@@ -743,7 +819,7 @@
       bottle: feeding === "bottle" ? "addBottleTitle" : "addTopupTitle",
       expressed: "addExpressedTitle"
     }[type];
-    var html = "<h2>" + esc(t(titleKey)) + '</h2><form id="entry-form" class="card">';
+    var html = "<h2>" + twinTag() + esc(t(titleKey)) + '</h2><form id="entry-form" class="card">';
 
     if (type === "breast") {
       if (!existing) {
@@ -761,7 +837,7 @@
       if (!existing) {
         html += '<span class="label">' + esc(t("fieldTopupGiven")) + "</span>" +
           choiceGroup("topupGiven", [{ value: "no", label: t("no") }, { value: "yes", label: t("yes") }], "no") +
-          '<div id="topup-extra" hidden>' +
+          '<div id="topup-extra" hidden>' + repeatButton() +
           '<span class="label">' + esc(t("fieldMilk")) + "</span>" +
           choiceGroup("milk", [{ value: "formula", label: t("milkFormulaShort") }, { value: "ebm", label: t("milkEbmShort") }], "formula") +
           '<label for="f-ml">' + esc(t("fieldMl")) + "</label>" + stepper("f-ml", "", 5) +
@@ -771,8 +847,9 @@
     }
 
     if (type === "bottle") {
-      // The amount is never pre-filled from the guide, so parents log what was actually taken
-      html += '<span class="label" style="margin-top:0">' + esc(t("fieldMilk")) + "</span>" +
+      // The amount is never pre-filled from the guide, so parents log what was actually taken.
+      // Parents can choose to repeat their own last entry.
+      html += (existing ? "" : repeatButton()) + '<span class="label" style="margin-top:0">' + esc(t("fieldMilk")) + "</span>" +
         choiceGroup("milk", [{ value: "formula", label: t("milkFormulaShort") }, { value: "ebm", label: t("milkEbmShort") }], e.milk || "formula") +
         '<label for="f-ml">' + esc(t("fieldMlTaken")) + "</label>" + stepper("f-ml", e.ml, 5) +
         '<span class="label">' + esc(t("fieldMethod")) + "</span>" +
@@ -818,6 +895,39 @@
       (existing ? '<button type="button" class="btn danger" id="f-delete">' + esc(t("delete")) + "</button>" : "") +
       "</form>";
     return html;
+  }
+
+  // "Same as last time": fills the form with the last top-up or bottle feed this parent logged.
+  // It repeats what was entered before. It never uses the guide or works anything out.
+  function lastBottle() {
+    return sortedEntries().filter(function (e) { return e.type === "bottle" && e.ml; })[0] || null;
+  }
+
+  function repeatButton() {
+    var last = lastBottle();
+    if (!last) return "";
+    var text = milkText(last.milk) + ", " + last.ml + " ml" + (last.method ? ", " + methodText(last.method) : "");
+    return '<button type="button" class="repeat-btn" id="f-repeat">' +
+      '<span class="repeat-ico" aria-hidden="true">↻</span><span>' + esc(t("sameAsLast", { text: text })) + "</span></button>";
+  }
+
+  function wireRepeat(form) {
+    var btn = document.getElementById("f-repeat");
+    if (!btn) return;
+    btn.onclick = function () {
+      var last = lastBottle();
+      if (!last) return;
+      [["milk", last.milk], ["method", last.method]].forEach(function (pair) {
+        var group = form.querySelector('[data-group="' + pair[0] + '"]');
+        if (!group || !pair[1]) return;
+        group.querySelectorAll(".choice").forEach(function (b) {
+          b.setAttribute("aria-pressed", b.getAttribute("data-value") === pair[1] ? "true" : "false");
+        });
+        formState[pair[0]] = pair[1];
+      });
+      document.getElementById("f-ml").value = last.ml;
+      toast(t("sameAsLastDone"));
+    };
   }
 
   // How a feed was given: taken from the guide if staff set one, otherwise a sensible default
@@ -876,6 +986,7 @@
     });
     wireSteppers(form);
     wireTimer();
+    wireRepeat(form);
 
     form.onsubmit = function (ev) {
       ev.preventDefault();
@@ -945,6 +1056,57 @@
       (sub ? '<div class="tile-sub">' + esc(sub) + "</div>" : "") + "</div>";
   }
 
+  // 24-hour timeline: shows when entries were logged. Display only, with no judgement on gaps.
+  function timelineHtml(all, now) {
+    var start = now - DAY_MS;
+    function pct(ms) { return ((ms - start) / DAY_MS * 100).toFixed(2) + "%"; }
+    var html = '<div class="timeline" role="img" aria-label="' + esc(t("timelineLabel")) + '"><div class="tl-inner">';
+
+    // Night shading, 20:00 to 08:00
+    var d = new Date(start - DAY_MS); d.setHours(20, 0, 0, 0);
+    for (; d.getTime() < now; d = new Date(d.getTime() + DAY_MS)) {
+      var a = Math.max(d.getTime(), start), b = Math.min(d.getTime() + 12 * 3600000, now);
+      if (b > a) html += '<div class="tl-night" style="left:' + pct(a) + ";width:" + ((b - a) / DAY_MS * 100).toFixed(2) + '%"></div>';
+    }
+
+    // Clock ticks every 6 hours
+    var tick = new Date(start); tick.setMinutes(0, 0, 0);
+    while (tick.getHours() % 6 !== 0 || tick.getTime() < start) tick = new Date(tick.getTime() + 3600000);
+    var ticks = "";
+    for (; tick.getTime() <= now; tick = new Date(tick.getTime() + 6 * 3600000)) {
+      html += '<div class="tl-grid" style="left:' + pct(tick.getTime()) + '"></div>';
+      ticks += '<span class="tl-tick" style="left:' + pct(tick.getTime()) + '">' + hhmm(tick) + "</span>";
+    }
+
+    function lane(cls, label, marks) {
+      return '<div class="tl-lane ' + cls + '"><span class="tl-name">' + esc(label) + "</span>" + marks + "</div>";
+    }
+    var feeds = "", nappies = "";
+    all.forEach(function (e) {
+      var ms = new Date(e.time).getTime();
+      if (ms < start || ms > now) return;
+      if (e.type === "breast") {
+        var w = Math.max((e.minutes || 0) * 60000 / DAY_MS * 100, 1.2);
+        feeds += '<span class="tl-bar breast" style="left:' + pct(ms) + ";width:" + w.toFixed(2) + '%"></span>';
+      } else if (e.type === "bottle") {
+        feeds += '<span class="tl-dot bottle' + (e.method === "ng" ? " ng" : "") + '" style="left:' + pct(ms) + '"></span>';
+      } else if (e.type === "wee" || e.type === "poo" || e.type === "vomit") {
+        nappies += '<span class="tl-dot ' + e.type + '" style="left:' + pct(ms) + '"></span>';
+      }
+    });
+    html += lane("feeds", t("timelineFeeds"), feeds) + lane("nappies", t("timelineNappies"), nappies) +
+      '<div class="tl-ticks">' + ticks + "</div></div></div>";
+
+    var feeding = state.baby ? state.baby.feeding : "breast";
+    var key = function (cls, label) { return '<span class="tl-key"><span class="tl-dot ' + cls + '"></span>' + esc(label) + "</span>"; };
+    html += '<div class="tl-legend">' +
+      (feeding !== "bottle" ? '<span class="tl-key"><span class="tl-bar breast"></span>' + esc(t("btnBreast")) + "</span>" : "") +
+      key("bottle", feeding === "bottle" ? t("btnBottle") : t("btnTopup")) +
+      key("wee", t("btnWee")) + key("poo", t("btnPoo")) + key("vomit", t("btnVomit")) +
+      '<span class="tl-key"><span class="tl-night-key"></span>' + esc(t("timelineNight")) + "</span></div>";
+    return html;
+  }
+
   function viewReview() {
     var now = Date.now();
     var all = sortedEntries();
@@ -969,7 +1131,7 @@
 
     var b = state.baby;
     var feeding = b ? b.feeding : "breast";
-    var html = '<div class="review"><h2>' + esc(t("reviewTitle")) + '</h2><p class="muted">' +
+    var html = twinSwitcher() + '<div class="review"><h2>' + twinTag() + esc(t("reviewTitle")) + '</h2><p class="muted">' +
       esc(t("reviewPeriod", { from: whenText(new Date(now - DAY_MS)), to: whenText(new Date(now)) })) + "</p>";
 
     var oldest = all.length ? new Date(all[all.length - 1].time) : null;
@@ -981,6 +1143,8 @@
       html += '<p class="baby-line">' + esc(b.birthWeight + " g") + " · " + esc(t("hoursOld", { hours: hours })) +
         " · " + esc(feedingText(feeding)) + '<br><span class="muted">' + esc(t("reviewBorn") + " " + whenText(new Date(b.born))) + "</span></p>";
     }
+
+    html += '<h3 class="section">' + esc(t("timelineTitle")) + "</h3>" + timelineHtml(all, now);
 
     html += '<h3 class="section">' + esc(t("reviewIntake")) + '</h3><div class="tiles">';
     if (feeding !== "bottle" || r.bCount) {
@@ -1035,16 +1199,34 @@
         { value: "large", label: t("textLarge") },
         { value: "xl", label: t("textXl") }
       ], state.textSize || "standard") + "</div>" +
-      '<div class="card"><h3>' + esc(t("babyTitle")) + "</h3>" +
-      (b ? '<p class="muted">' + esc(b.birthWeight + " g, " + whenText(new Date(b.born)) + ", " + feedingText(b.feeding)) + "</p>" : "") +
-      '<a class="btn secondary" href="#baby">' + esc(t("babyChange")) + "</a></div>" +
+      babySettingsCard() +
       '<div class="card"><h3>' + esc(t("aboutTitle")) + '</h3><a class="btn secondary" href="#welcome">' + esc(t("aboutOpen")) + "</a>" +
       '<p class="muted" style="margin:12px 0 0">' + esc(t("aboutVersion", { version: CONFIG.version || "" })) + "</p></div>" +
       '<div class="card"><h3>' + esc(t("settingsClear")) + '</h3><p class="muted">' + esc(t("settingsClearHelp")) +
       '</p><button type="button" class="btn danger" id="clear-all">' + esc(t("settingsClear")) + "</button></div>";
   }
 
+  function babyLine(b) {
+    return b ? '<p class="muted">' + esc(b.birthWeight + " g, " + whenText(new Date(b.born)) + ", " + feedingText(b.feeding)) + "</p>" : "";
+  }
+
+  function babySettingsCard() {
+    if (!isTwins()) {
+      return '<div class="card"><h3>' + esc(t("babyTitle")) + "</h3>" + babyLine(state.baby) +
+        '<a class="btn secondary" href="#baby">' + esc(t("babyChange")) + "</a></div>";
+    }
+    return '<div class="card"><h3>' + esc(t("babiesTitle")) + "</h3>" +
+      state.babies.map(function (r, i) {
+        var b = i === state.active ? state.baby : r.baby;
+        return '<h4 class="twin-head"><span class="twin-tag t' + (i + 1) + '">' + esc(twinName(i)) + "</span></h4>" + babyLine(b) +
+          '<button type="button" class="btn secondary" data-twin-edit="' + i + '">' + esc(t("babyChange")) + "</button>";
+      }).join("") + "</div>";
+  }
+
   function wireSettings() {
+    document.querySelectorAll("[data-twin-edit]").forEach(function (btn) {
+      btn.onclick = function () { switchBaby(parseInt(btn.getAttribute("data-twin-edit"), 10)); location.hash = "#baby"; };
+    });
     var main = document.getElementById("view");
     wireChoices(main, function (name, val) {
       if (name === "lang") setLang(val);
@@ -1102,6 +1284,13 @@
 
     main.innerHTML = storageBanner() + html;
     if (after) after();
+    wireTwinSwitcher();
+    var badge = document.getElementById("twin-badge");
+    if (badge) {
+      badge.hidden = !isTwins();
+      badge.className = "twin-tag t" + (state.active + 1);
+      badge.textContent = isTwins() ? twinName(state.active) : "";
+    }
     document.querySelector(".tabbar").hidden = setup;
     document.querySelectorAll(".tabbar a").forEach(function (a) {
       var active = a.getAttribute("data-nav") === nav;

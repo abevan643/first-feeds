@@ -281,3 +281,109 @@ def test_works_offline_after_first_visit(browser, server):
     pg.wait_for_timeout(500)
     assert pg.is_visible("#welcome-start")
     ctx.close()
+
+
+# ---------- Twins ----------
+
+def _fill_baby(page, weight, feeding="mixed"):
+    page.fill("#b-weight", str(weight))
+    page.fill("#b-born", (datetime.datetime.now() - datetime.timedelta(hours=40)).strftime("%Y-%m-%dT%H:%M"))
+    page.click(f"[data-group=feeding] [data-value={feeding}]")
+    page.click("#baby-form button[type=submit]")
+    page.wait_for_timeout(200)
+
+
+def test_twins_set_up_one_after_the_other(page):
+    page.click("#welcome-start")
+    page.wait_for_timeout(200)
+    page.click("[data-group=count] [data-value=twins]")
+    _fill_baby(page, 2600)
+    # Straight on to the second twin
+    assert page.is_visible("#baby-form")
+    assert "Twin 2" in page.inner_text("h2")
+    _fill_baby(page, 2450, "bottle")
+    s = saved(page)
+    assert [b["baby"]["birthWeight"] for b in s["babies"]] == [2600, 2450]
+    assert page.is_visible(".twin-switch")
+    assert page.inner_text("#twin-badge") == "Twin 2"
+
+
+def twins_state():
+    b1 = {"baby": baby(), "guide": None, "entries": [{"id": "a", "type": "wee", "size": "small", "time": iso(1)}], "timer": None}
+    b2 = {"baby": baby("bottle"), "guide": None, "entries": [], "timer": None}
+    return ready_state(baby=b1["baby"], entries=b1["entries"], babies=[b1, b2], active=0)
+
+
+def test_twins_keep_separate_records(page):
+    load_state(page, twins_state())
+    assert page.locator("ul.entries li").count() == 1
+    page.click("[data-twin='1']")
+    page.wait_for_timeout(200)
+    assert page.locator("ul.entries li").count() == 0
+    page.click("#btn-wee")
+    page.click("[data-val=large]")
+    page.wait_for_timeout(200)
+    s = saved(page)
+    assert s["active"] == 1
+    assert [e["size"] for e in s["babies"][1]["entries"]] == ["large"]
+    assert [e["size"] for e in s["babies"][0]["entries"]] == ["small"]
+    page.click("[data-twin='0']")
+    page.wait_for_timeout(200)
+    assert page.inner_text("#twin-badge") == "Twin 1"
+    assert "Small" in page.inner_text("ul.entries")
+
+
+def test_going_back_to_one_baby_asks_first(page):
+    load_state(page, twins_state(), "#baby")
+    page.click("[data-group=count] [data-value=one]")
+    page.click("#baby-form button[type=submit]")
+    page.wait_for_timeout(200)
+    assert page.is_visible("#modal .sheet")
+    page.click("[data-act=yes]")
+    page.wait_for_timeout(200)
+    s = saved(page)
+    assert s["babies"] is None
+    assert page.locator(".twin-switch").count() == 0
+    assert page.is_hidden("#twin-badge")
+
+
+def test_one_baby_has_no_twin_labels(page):
+    load_state(page, ready_state())
+    assert page.locator(".twin-switch").count() == 0
+    assert page.is_hidden("#twin-badge")
+
+
+# ---------- Same as last time ----------
+
+def test_same_as_last_time_fills_the_form(page):
+    load_state(page, ready_state(entries=[
+        {"id": "a", "type": "bottle", "milk": "ebm", "method": "syringe", "ml": 15, "time": iso(2)}]), "#add/bottle")
+    assert page.input_value("#f-ml") == ""  # never pre-filled until the parent asks
+    page.click("#f-repeat")
+    assert page.input_value("#f-ml") == "15"
+    assert page.get_attribute("[data-group=milk] [data-value=ebm]", "aria-pressed") == "true"
+    assert page.get_attribute("[data-group=method] [data-value=syringe]", "aria-pressed") == "true"
+    page.click("#entry-form button[type=submit]")
+    page.wait_for_timeout(200)
+    new = [e for e in saved(page)["entries"] if e["id"] != "a"][0]
+    assert (new["milk"], new["method"], new["ml"]) == ("ebm", "syringe", 15)
+
+
+def test_no_repeat_button_before_first_top_up(page):
+    load_state(page, ready_state(), "#add/bottle")
+    assert page.locator("#f-repeat").count() == 0
+
+
+# ---------- Timeline ----------
+
+def test_timeline_shows_only_the_last_24_hours(page):
+    load_state(page, ready_state(entries=[
+        {"id": "a", "type": "breast", "minutes": 15, "time": iso(2)},
+        {"id": "b", "type": "bottle", "milk": "formula", "method": "cup", "ml": 20, "time": iso(3)},
+        {"id": "c", "type": "wee", "size": "small", "time": iso(4)},
+        {"id": "d", "type": "poo", "colour": "yellow", "time": iso(30)},  # outside 24 h
+    ]), "#review")
+    assert page.locator(".timeline .tl-bar.breast").count() == 1
+    assert page.locator(".timeline .tl-dot.bottle").count() == 1
+    assert page.locator(".timeline .tl-dot.wee").count() == 1
+    assert page.locator(".timeline .tl-dot.poo").count() == 0

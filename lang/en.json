@@ -214,5 +214,24 @@
   "settingsTextSize": "Text size",
   "textStandard": "Standard",
   "textLarge": "Large",
-  "textXl": "Extra large"
+  "textXl": "Extra large",
+
+  "babyCount": "Number of babies",
+  "babyOne": "One baby",
+  "babyTwins": "Twins",
+  "twinLabel": "Twin {n}",
+  "babyTitleTwin": "About {twin}",
+  "babiesTitle": "Your babies",
+  "twinSwitchLabel": "Which baby?",
+  "twinTimerOn": "timer on",
+  "twinRemoveTitle": "Change to one baby?",
+  "twinRemoveText": "This removes {twin}'s details, guide and entries from this phone. It cannot be undone.",
+  "twinRemoveYes": "Yes, remove",
+  "sameAsLast": "Same as last time: {text}",
+  "sameAsLastDone": "Filled in from last time. Check before saving.",
+  "timelineTitle": "Timeline",
+  "timelineLabel": "Timeline of entries logged in the last 24 hours",
+  "timelineFeeds": "Feeds",
+  "timelineNappies": "Nappies",
+  "timelineNight": "Night, 20:00 to 08:00"
 }
